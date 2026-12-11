@@ -122,7 +122,7 @@ fn cpu_throttling() {
 #[test]
 fn background_app_named() {
     let s = b()
-        .procs_at(150.0, vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 40.0, disk_mb_s: 1.0 }])
+        .procs_at(150.0, vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 40.0, disk_mb_s: 1.0, gpu_pct: 0.0 }])
         .build();
     let v = score(&s);
     assert_eq!(top(&v), (Culprit::BackgroundApp, 0.7));
@@ -132,14 +132,14 @@ fn background_app_named() {
 #[test]
 fn game_itself_is_not_a_background_app() {
     let s = b()
-        .procs_at(150.0, vec![ProcUsage { name: "TestGame.exe".into(), cpu_pct: 60.0, disk_mb_s: 0.0 }])
+        .procs_at(150.0, vec![ProcUsage { name: "TestGame.exe".into(), cpu_pct: 60.0, disk_mb_s: 0.0, gpu_pct: 0.0 }])
         .build();
     assert!(score(&s).iter().all(|c| c.culprit != Culprit::BackgroundApp));
 }
 
 #[test]
 fn steady_background_app_is_not_blamed() {
-    let busy = || vec![ProcUsage { name: "obs64.exe".into(), cpu_pct: 20.0, disk_mb_s: 0.0 }];
+    let busy = || vec![ProcUsage { name: "obs64.exe".into(), cpu_pct: 20.0, disk_mb_s: 0.0, gpu_pct: 0.0 }];
     let s = b().procs_at(140.0, busy()).procs_at(145.0, busy()).procs_at(150.0, busy()).procs_at(155.0, busy()).build();
     assert!(score(&s).iter().all(|c| c.culprit != Culprit::BackgroundApp));
 }

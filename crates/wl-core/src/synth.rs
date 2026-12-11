@@ -184,7 +184,7 @@ impl SessionBuilder {
             if !self.procs.iter().any(|(t, _)| (*t - pt).abs() < 1.0) {
                 records.push(Record::Procs(ProcSnapshot {
                     t_ms: pt,
-                    top: vec![ProcUsage { name: "explorer.exe".into(), cpu_pct: 0.5, disk_mb_s: 0.1 }],
+                    top: vec![ProcUsage { name: "explorer.exe".into(), cpu_pct: 0.5, disk_mb_s: 0.1, gpu_pct: 0.0 }],
                 }));
             }
             pt += 5000.0;
@@ -263,7 +263,7 @@ pub fn scenario(name: &str) -> Option<Session> {
             for &at in &times {
                 b = b.frame_spike(at, 280.0).procs_at(
                     at,
-                    vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 45.0, disk_mb_s: 2.0 }],
+                    vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 45.0, disk_mb_s: 2.0, gpu_pct: 0.0 }],
                 );
             }
             b.build()

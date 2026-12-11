@@ -49,7 +49,7 @@ pub enum Evidence {
     CpuMaxCore { pct: f32 },
     CpuTotal { pct: f32 },
     CpuPerf { pct: f32, baseline: f32 },
-    BackgroundProc { name: String, cpu_pct: f32, disk_mb_s: f32 },
+    BackgroundProc { name: String, cpu_pct: f32, disk_mb_s: f32, gpu_pct: f32 },
     DriverReset,
     HardwareError,
 }
@@ -66,7 +66,7 @@ use super::{Event, EventKind};
 use crate::model::{CrashKind, DriveKind, MarkerKind, SessionHeader};
 use crate::thresholds::Thresholds;
 
-fn is_own_process(name: &str) -> bool {
+pub(crate) fn is_own_process(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.starts_with("who-lagged") || n.starts_with("presentmon")
 }
@@ -215,8 +215,8 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
     let before = |name: &str| {
         w.procs_before
             .and_then(|p| p.top.iter().find(|u| u.name.eq_ignore_ascii_case(name)))
-            .map(|u| (u.cpu_pct, u.disk_mb_s))
-            .unwrap_or((0.0, 0.0))
+            .map(|u| (u.cpu_pct, u.disk_mb_s, u.gpu_pct))
+            .unwrap_or((0.0, 0.0, 0.0))
     };
     let mut best: Option<(f32, &crate::model::ProcUsage)> = None;
     for snap in &w.procs {
@@ -224,11 +224,12 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             if u.name.to_ascii_lowercase() == game || is_own_process(&u.name) {
                 continue;
             }
-            let (bc, bd) = before(&u.name);
+            let (bc, bd, bg) = before(&u.name);
             let cpu_spike = u.cpu_pct >= 15.0 && u.cpu_pct >= 2.0 * bc && u.cpu_pct > bc;
             let disk_spike = u.disk_mb_s >= 50.0 && u.disk_mb_s >= 2.0 * bd && u.disk_mb_s > bd;
-            if cpu_spike || disk_spike {
-                let weight = u.cpu_pct + u.disk_mb_s / 5.0;
+            let gpu_spike = u.gpu_pct >= 20.0 && u.gpu_pct >= 2.0 * bg && u.gpu_pct > bg;
+            if cpu_spike || disk_spike || gpu_spike {
+                let weight = u.cpu_pct + u.disk_mb_s / 5.0 + u.gpu_pct;
                 if best.is_none_or(|(bw, _)| weight > bw) {
                     best = Some((weight, u));
                 }
@@ -239,7 +240,7 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
         push(
             Culprit::BackgroundApp,
             0.7,
-            vec![Evidence::BackgroundProc { name: u.name.clone(), cpu_pct: u.cpu_pct, disk_mb_s: u.disk_mb_s }],
+            vec![Evidence::BackgroundProc { name: u.name.clone(), cpu_pct: u.cpu_pct, disk_mb_s: u.disk_mb_s, gpu_pct: u.gpu_pct }],
         );
     }
 

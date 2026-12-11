@@ -31,7 +31,7 @@ fn every_key_has_text_in_both_langs() {
 fn evidence_formats() {
     assert_eq!(evidence_text(Lang::En, &Evidence::GpuTemp { c: 84 }), "GPU reached 84 °C");
     assert_eq!(evidence_text(Lang::PtBr, &Evidence::GpuTemp { c: 84 }), "A GPU chegou a 84 °C");
-    let bg = Evidence::BackgroundProc { name: "chrome.exe".into(), cpu_pct: 40.0, disk_mb_s: 1.0 };
+    let bg = Evidence::BackgroundProc { name: "chrome.exe".into(), cpu_pct: 40.0, disk_mb_s: 1.0, gpu_pct: 0.0 };
     assert_eq!(evidence_text(Lang::En, &bg), "chrome.exe was using 40% CPU");
     assert_eq!(evidence_text(Lang::PtBr, &bg), "chrome.exe estava usando 40% da CPU");
     assert_eq!(

@@ -48,7 +48,7 @@ fn all_records() -> Vec<Record> {
     vec![
         Record::Frame(FrameRec { t_ms: 1.0, frame_ms: 6.2, gpu_busy_ms: Some(3.1), displayed: true }),
         Record::Sample(sample(1000.0)),
-        Record::Procs(ProcSnapshot { t_ms: 5000.0, top: vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 12.5, disk_mb_s: 0.5 }] }),
+        Record::Procs(ProcSnapshot { t_ms: 5000.0, top: vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 12.5, disk_mb_s: 0.5, gpu_pct: 0.0 }] }),
         Record::Marker(Marker { t_ms: 6000.0, kind: MarkerKind::Paused }),
         Record::Marker(Marker { t_ms: 7000.0, kind: MarkerKind::Resumed }),
         Record::Marker(Marker { t_ms: 8000.0, kind: MarkerKind::Crash(CrashKind::GameCrash { exception_code: Some(0xC0000005) }) }),
@@ -109,8 +109,8 @@ fn bad_magic_is_error() {
 #[test]
 fn future_version_is_error() {
     let mut bytes = write(&[]);
-    bytes[4..6].copy_from_slice(&2u16.to_le_bytes());
-    assert!(matches!(read_session(&bytes[..]), Err(FormatError::UnsupportedVersion(2))));
+    bytes[4..6].copy_from_slice(&(wl_core::model::FORMAT_VERSION + 1).to_le_bytes());
+    assert!(matches!(read_session(&bytes[..]), Err(FormatError::UnsupportedVersion(v)) if v == wl_core::model::FORMAT_VERSION + 1));
 }
 
 #[test]

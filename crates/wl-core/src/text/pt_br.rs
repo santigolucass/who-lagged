@@ -225,8 +225,10 @@ pub fn evidence(e: &Evidence) -> String {
         CpuMaxCore { pct } => format!("Núcleo mais ocupado da CPU em {pct:.0}%"),
         CpuTotal { pct } => format!("Uso total da CPU {pct:.0}%"),
         CpuPerf { pct, baseline } => format!("A velocidade da CPU caiu para {pct:.0}% (normalmente {baseline:.0}%)"),
-        BackgroundProc { name, cpu_pct, disk_mb_s } => {
-            if *cpu_pct >= 15.0 {
+        BackgroundProc { name, cpu_pct, disk_mb_s, gpu_pct } => {
+            if *gpu_pct >= 20.0 && *gpu_pct >= *cpu_pct {
+                format!("{name} estava usando {gpu_pct:.0}% da placa de vídeo")
+            } else if *cpu_pct >= 15.0 {
                 format!("{name} estava usando {cpu_pct:.0}% da CPU")
             } else {
                 format!("{name} estava lendo/gravando {disk_mb_s:.0} MB/s no disco")
@@ -247,5 +249,6 @@ pub fn finding(f: &Finding) -> String {
         Finding::PcCrashed => "O PC inteiro travou ou reiniciou durante a sessão.".into(),
         Finding::GpuDataUnavailable => key(Key::GpuDataUnavailable).into(),
         Finding::Truncated => key(Key::ReportTruncated).into(),
+        Finding::BackgroundGpu { name, avg_pct } => format!("{name} usou cerca de {avg_pct:.0}% da sua placa de vídeo enquanto você jogava."),
     }
 }

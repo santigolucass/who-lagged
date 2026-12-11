@@ -1,7 +1,7 @@
 //! Session data model. All times are milliseconds since the session started.
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u16 = 1;
+pub const FORMAT_VERSION: u16 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionHeader {
@@ -138,6 +138,8 @@ pub struct ProcUsage {
     /// Percent of the whole machine.
     pub cpu_pct: f32,
     pub disk_mb_s: f32,
+    /// Share of the NVIDIA GPU's 3D engine (0 when unknown).
+    pub gpu_pct: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

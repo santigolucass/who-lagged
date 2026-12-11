@@ -2,6 +2,7 @@
 use wl_core::model::{CrashKind, FrameRec, ProcSnapshot, Sample};
 
 pub mod presentmon;
+pub mod procs;
 #[cfg(windows)]
 pub mod win;
 #[cfg(feature = "fake")]

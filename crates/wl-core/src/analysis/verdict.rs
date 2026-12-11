@@ -49,6 +49,8 @@ pub enum Finding {
     PcCrashed,
     GpuDataUnavailable,
     Truncated,
+    /// Another app kept the GPU busy for most of the session (e.g. AI video generation).
+    BackgroundGpu { name: String, avg_pct: f32 },
 }
 
 pub fn session_findings(s: &Session) -> Vec<Finding> {
@@ -99,7 +101,40 @@ pub fn session_findings(s: &Session) -> Vec<Finding> {
     if s.truncated {
         push(Finding::Truncated);
     }
+    if let Some(f) = background_gpu(s) {
+        push(f);
+    }
     out
+}
+
+/// A non-game process using ≥ 20% of the GPU on average, present in ≥ half of the snapshots.
+fn background_gpu(s: &Session) -> Option<Finding> {
+    let game = s.header.game.exe.to_ascii_lowercase();
+    let mut snaps = 0u32;
+    // (name, sum of gpu %, snapshots seen in)
+    let mut acc: Vec<(String, f32, u32)> = Vec::new();
+    for r in &s.records {
+        let Record::Procs(p) = r else { continue };
+        snaps += 1;
+        for u in &p.top {
+            if u.name.to_ascii_lowercase() == game || super::rules::is_own_process(&u.name) || !u.gpu_pct.is_finite() {
+                continue;
+            }
+            match acc.iter_mut().find(|a| a.0.eq_ignore_ascii_case(&u.name)) {
+                Some(a) => {
+                    a.1 += u.gpu_pct;
+                    a.2 += 1;
+                }
+                None => acc.push((u.name.clone(), u.gpu_pct, 1)),
+            }
+        }
+    }
+    acc.into_iter()
+        .filter(|a| a.2 as f32 >= snaps as f32 * 0.5)
+        .map(|a| (a.0, a.1 / a.2 as f32))
+        .filter(|a| a.1 >= 20.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(name, avg_pct)| Finding::BackgroundGpu { name, avg_pct })
 }
 
 pub fn build_verdict(events: &[Event], findings: &[Finding], th: &Thresholds) -> Verdict {

@@ -147,6 +147,25 @@ pub fn analyze(s: &Session, th: &Thresholds) -> Analysis {
     }
 
     let findings = verdict::session_findings(s);
+    // When another app held the GPU, "GPU maxed out, lower your settings" is the wrong advice:
+    // the GPU was full because of that app.
+    if let Some(verdict::Finding::BackgroundGpu { name, avg_pct }) =
+        findings.iter().find(|f| matches!(f, verdict::Finding::BackgroundGpu { .. }))
+    {
+        for e in events.iter_mut() {
+            for c in e.culprits.iter_mut().filter(|c| c.culprit == Culprit::GpuMaxed) {
+                c.culprit = Culprit::BackgroundApp;
+                c.score = c.score.max(0.75);
+                c.evidence.push(rules::Evidence::BackgroundProc {
+                    name: name.clone(),
+                    cpu_pct: 0.0,
+                    disk_mb_s: 0.0,
+                    gpu_pct: *avg_pct,
+                });
+            }
+            e.culprits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        }
+    }
     let mut verdict = verdict::build_verdict(&events, &findings, th);
     verdict.crash = events
         .iter()

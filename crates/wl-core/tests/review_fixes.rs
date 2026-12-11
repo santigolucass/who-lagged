@@ -142,8 +142,8 @@ fn own_processes_not_blamed() {
     let mut b = SessionBuilder::new("G", 300.0, 60.0);
     for at in [100.0, 150.0, 200.0] {
         b = b.frame_spike(at, 300.0).procs_at(at, vec![
-            ProcUsage { name: "who-lagged.exe".into(), cpu_pct: 30.0, disk_mb_s: 0.0 },
-            ProcUsage { name: "PresentMon-2.6.1-x64.exe".into(), cpu_pct: 30.0, disk_mb_s: 0.0 },
+            ProcUsage { name: "who-lagged.exe".into(), cpu_pct: 30.0, disk_mb_s: 0.0, gpu_pct: 0.0 },
+            ProcUsage { name: "PresentMon-2.6.1-x64.exe".into(), cpu_pct: 30.0, disk_mb_s: 0.0, gpu_pct: 0.0 },
         ]);
     }
     let a = analyze(&b.build(), &th());
