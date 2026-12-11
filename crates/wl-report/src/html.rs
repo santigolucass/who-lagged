@@ -29,25 +29,13 @@ pub fn escape(s: &str) -> String {
     o
 }
 
-/// Local date/time label from unix ms (UTC; the app passes local-adjusted time when it has it).
+/// "2026-12-11 21:04" (UTC; the app stores local-adjusted time when it has it).
 pub fn date_label(unix_ms: i64) -> String {
-    let secs = unix_ms.div_euclid(1000);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    // Civil-from-days (Howard Hinnant).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", rem / 3600, (rem % 3600) / 60)
+    let (y, m, d, h, mi) = wl_core::retention::civil(unix_ms);
+    format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}")
 }
 
-const CSS: &str = r#"
+pub(crate) const CSS: &str = r#"
 :root{--bg:#eceff4;--panel:#fff;--ink:#18212f;--muted:#5a6577;--line:#d3d9e2;--tag:#f5c518;--tag-ink:#1d1a05;--red:#d7263d;--orange:#ef8a17;--fps:#2459c7;--paused:#c3cad6;
 --display:Bahnschrift,"DIN Alternate","Arial Narrow",system-ui,sans-serif;--body:"Segoe UI",system-ui,-apple-system,sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:#121a27;--panel:#1a2435;--ink:#e7ebf1;--muted:#9aa6b8;--line:#2c3850;--fps:#7aa7ff;--paused:#334058}}
@@ -292,5 +280,65 @@ pub fn render_html(s: &Session, a: &Analysis, lang: Lang) -> String {
 
     let _ = write!(o, "<textarea class=\"ai\" id=\"ai\" readonly aria-hidden=\"true\" tabindex=\"-1\">{}</textarea>", escape(&ai_text(h, a, lang)));
     let _ = write!(o, "</main><script>{JS}</script></body></html>");
+    o
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndexEntry {
+    pub dir_name: String,
+    pub game: String,
+    pub started_at_unix_ms: i64,
+    pub duration_s: f64,
+    pub avg_fps: f32,
+    pub top: Option<Culprit>,
+    pub confidence: Option<wl_core::analysis::verdict::Confidence>,
+}
+
+/// The history page, newest session first.
+pub fn render_index(entries: &[IndexEntry], lang: Lang) -> String {
+    let mut v: Vec<&IndexEntry> = entries.iter().collect();
+    v.sort_by(|a, b| b.started_at_unix_ms.cmp(&a.started_at_unix_ms));
+    let mut o = String::new();
+    let _ = write!(
+        o,
+        "<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title><style>{CSS}</style></head><body><main><h1>{}</h1>",
+        lang.code(),
+        t(lang, Key::History),
+        t(lang, Key::History)
+    );
+    if v.is_empty() {
+        let _ = write!(o, "<p class=\"lead\">{}</p>", t(lang, Key::HistoryEmpty));
+    } else {
+        let _ = write!(
+            o,
+            "<table><thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>",
+            t(lang, Key::ColDate),
+            t(lang, Key::ColGame),
+            t(lang, Key::Duration),
+            t(lang, Key::AvgFps),
+            t(lang, Key::ColResult)
+        );
+        for e in v {
+            let result = match e.top {
+                None => t(lang, Key::NoProblems).to_string(),
+                Some(c) => {
+                    let conf = e.confidence.map(|c| format!(" ({})", confidence_text(lang, c))).unwrap_or_default();
+                    format!("{}{conf}", culprit_text(lang, c).title)
+                }
+            };
+            let _ = write!(
+                o,
+                "<tr><td><a href=\"sessions/{}/report.html\">{}</a></td><td>{}</td><td>{}</td><td>{:.0}</td><td>{}</td></tr>",
+                escape(&e.dir_name),
+                date_label(e.started_at_unix_ms),
+                escape(&e.game),
+                fmt_duration(lang, e.duration_s),
+                if e.avg_fps.is_finite() { e.avg_fps } else { 0.0 },
+                escape(&result)
+            );
+        }
+        o += "</tbody></table>";
+    }
+    o += "</main></body></html>";
     o
 }
