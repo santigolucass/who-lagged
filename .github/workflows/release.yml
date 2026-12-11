@@ -1,0 +1,80 @@
+# Builds the Windows release from a version tag (v0.1.0, ...), signs it through SignPath
+# (once the project is approved; see README "Code signing policy") and publishes a GitHub Release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  PRESENTMON_VERSION: "2.6.1"
+  # From the official GameTechDev/PresentMon v2.6.1 release.
+  PRESENTMON_SHA256: "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --workspace
+      - run: cargo build --release -p who-lagged
+      - name: Stage files
+        shell: pwsh
+        run: |
+          $stage = "dist/WhoLagged"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $pm = "https://github.com/GameTechDev/PresentMon/releases/download/v$env:PRESENTMON_VERSION/PresentMon-$env:PRESENTMON_VERSION-x64.exe"
+          Invoke-WebRequest $pm -OutFile "$stage/PresentMon.exe"
+          $hash = (Get-FileHash "$stage/PresentMon.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:PRESENTMON_SHA256) { throw "PresentMon checksum mismatch: $hash" }
+          Copy-Item target/release/who-lagged.exe, LICENSE, licenses/PresentMon-LICENSE.txt, THIRD_PARTY_LICENSES.md, README.md, README.pt-BR.md $stage
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhoLagged-unsigned
+          path: dist/WhoLagged
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    # Skipped until SignPath Foundation approves the project and the secrets are added.
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: who-lagged
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhoLagged-signed
+          path: signed
+
+  publish:
+    needs: [build, sign]
+    if: ${{ always() && needs.build.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.sign.result == 'success' && 'WhoLagged-signed' || 'WhoLagged-unsigned' }}
+          path: WhoLagged-${{ github.ref_name }}-win64
+      - run: zip -r "WhoLagged-${{ github.ref_name }}-win64.zip" "WhoLagged-${{ github.ref_name }}-win64"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}" "WhoLagged-${{ github.ref_name }}-win64.zip"
+          --repo "${{ github.repository }}" --generate-notes
+          ${{ needs.sign.result == 'success' && ' ' || '--prerelease' }}
