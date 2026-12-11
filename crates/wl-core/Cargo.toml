@@ -1,0 +1,16 @@
+[package]
+name = "wl-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+synth = []
+
+[dependencies]
+serde.workspace = true
+postcard.workspace = true
+
+[dev-dependencies]
+wl-core = { path = ".", features = ["synth"] }
+serde_json.workspace = true
