@@ -45,3 +45,104 @@ pub fn parse_row(map: &ColumnMap, line: &str, offset_ms: f64) -> Option<FrameRec
         .unwrap_or(true);
     Some(FrameRec { t_ms: offset_ms + t, frame_ms: frame as f32, gpu_busy_ms, displayed })
 }
+
+/// PresentMon 2.6.1 console flags: one process, CSV on stdout, exit with the game.
+pub fn presentmon_args(pid: u32) -> Vec<String> {
+    [
+        "--process_id", &pid.to_string(), "--output_stdout", "--terminate_on_proc_exit", "--no_console_stats",
+        "--stop_existing_session", "--session_name", "WhoLagged",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
+}
+
+/// Hidden, below-normal-priority PresentMon for the game `pid`.
+#[cfg(windows)]
+pub fn presentmon_command(exe: &std::path::Path, pid: u32) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+    let mut c = std::process::Command::new(exe);
+    c.args(presentmon_args(pid)).creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    c
+}
+
+const BATCH: usize = 256;
+const BATCH_MS: u128 = 250;
+
+/// Runs PresentMon (or any command printing its CSV) and streams frames from a reader thread.
+pub struct PresentMonSource {
+    child: std::process::Child,
+    rx: std::sync::mpsc::Receiver<Vec<FrameRec>>,
+    reader: Option<std::thread::JoinHandle<()>>,
+}
+
+impl PresentMonSource {
+    /// `offset_ms`: session-clock time at spawn; PresentMon's `TimeInMs` counts from its own start.
+    pub fn spawn(mut cmd: std::process::Command, offset_ms: f64) -> std::io::Result<Self> {
+        use std::io::BufRead;
+        use std::process::Stdio;
+        let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+        let stdout = child.stdout.take().ok_or_else(|| std::io::Error::other("no stdout"))?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = std::thread::Builder::new().name("presentmon-reader".into()).spawn(move || {
+            let mut r = std::io::BufReader::with_capacity(16 * 1024, stdout);
+            let mut line = String::new();
+            let mut map: Option<ColumnMap> = None;
+            let mut batch = Vec::with_capacity(BATCH);
+            let mut last_send = std::time::Instant::now();
+            while matches!(r.read_line(&mut line), Ok(n) if n > 0) {
+                match &map {
+                    None => map = parse_header(&line),
+                    Some(m) => {
+                        if let Some(f) = parse_row(m, &line, offset_ms) {
+                            batch.push(f);
+                        }
+                    }
+                }
+                line.clear();
+                if batch.len() >= BATCH || (!batch.is_empty() && last_send.elapsed().as_millis() >= BATCH_MS) {
+                    if tx.send(std::mem::replace(&mut batch, Vec::with_capacity(BATCH))).is_err() {
+                        return;
+                    }
+                    last_send = std::time::Instant::now();
+                }
+            }
+            if !batch.is_empty() {
+                let _ = tx.send(batch);
+            }
+        })?;
+        Ok(PresentMonSource { child, rx, reader: Some(reader) })
+    }
+}
+
+impl crate::FrameSource for PresentMonSource {
+    fn drain(&mut self, out: &mut Vec<FrameRec>) -> Result<(), crate::CollectError> {
+        use std::sync::mpsc::TryRecvError;
+        loop {
+            match self.rx.try_recv() {
+                Ok(v) => out.extend(v),
+                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Disconnected) => {
+                    let code = self.child.try_wait().ok().flatten().and_then(|s| s.code());
+                    return Err(crate::CollectError::Stopped(format!("PresentMon exited (code {code:?})")));
+                }
+            }
+        }
+    }
+
+    fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if let Some(h) = self.reader.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for PresentMonSource {
+    fn drop(&mut self) {
+        crate::FrameSource::stop(self);
+    }
+}

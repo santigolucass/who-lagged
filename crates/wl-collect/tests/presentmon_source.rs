@@ -1,0 +1,57 @@
+use wl_collect::presentmon::{presentmon_args, PresentMonSource};
+use wl_collect::{CollectError, FrameSource};
+
+#[test]
+fn args_are_exact() {
+    assert_eq!(
+        presentmon_args(1234),
+        [
+            "--process_id", "1234", "--output_stdout", "--terminate_on_proc_exit", "--no_console_stats",
+            "--stop_existing_session", "--session_name", "WhoLagged"
+        ]
+    );
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/presentmon/overwatch-2.6.1-excerpt.csv");
+
+    #[test]
+    fn spawned_cat_streams_fixture() {
+        let mut cmd = Command::new("cat");
+        cmd.arg(FIXTURE);
+        let mut src = PresentMonSource::spawn(cmd, 0.0).unwrap();
+        let mut frames = Vec::new();
+        let start = Instant::now();
+        loop {
+            match src.drain(&mut frames) {
+                Ok(()) => {}
+                Err(CollectError::Stopped(_)) => break,
+                Err(e) => panic!("{e:?}"),
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "never stopped");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(frames.len() >= 1990, "{}", frames.len());
+        assert!(frames.windows(2).all(|w| w[0].t_ms <= w[1].t_ms));
+    }
+
+    #[test]
+    fn missing_exe_is_spawn_error() {
+        assert!(PresentMonSource::spawn(Command::new("/nonexistent/presentmon"), 0.0).is_err());
+    }
+
+    #[test]
+    fn stop_kills_long_running_child() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("30");
+        let mut src = PresentMonSource::spawn(cmd, 0.0).unwrap();
+        let t = Instant::now();
+        src.stop();
+        assert!(t.elapsed() < Duration::from_secs(2));
+    }
+}
