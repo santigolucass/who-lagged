@@ -230,6 +230,7 @@ pub fn evidence(e: &Evidence) -> String {
         PowerCapFlag => "The GPU hit its power limit".into(),
         GpuUtil { pct } => format!("GPU usage {pct}%"),
         VramUsed { used_mb, total_mb } => format!("Video memory {:.1} of {:.1} GB used", gb(*used_mb), gb(*total_mb)),
+        VramHolder { name, mb } => format!("{name} was holding {:.1} GB of video memory", gb(*mb)),
         RamAvail { mb, pct } => format!("Only {mb} MB of RAM free ({pct:.0}%)"),
         CommitNearLimit { used_mb, limit_mb } => format!("Memory commit {used_mb} of {limit_mb} MB (near the limit)"),
         HardFaults { per_s, baseline } => {
@@ -267,5 +268,8 @@ pub fn finding(f: &Finding) -> String {
         Finding::GpuDataUnavailable => key(Key::GpuDataUnavailable).into(),
         Finding::Truncated => key(Key::ReportTruncated).into(),
         Finding::BackgroundGpu { name, avg_pct } => format!("{name} used about {avg_pct:.0}% of your GPU while you played."),
+        Finding::BackgroundVram { name, avg_mb } => {
+            format!("{name} kept about {:.1} GB of your video memory in use while you played.", gb(*avg_mb))
+        }
     }
 }

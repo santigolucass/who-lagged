@@ -51,6 +51,8 @@ pub enum Finding {
     Truncated,
     /// Another app kept the GPU busy for most of the session (e.g. AI video generation).
     BackgroundGpu { name: String, avg_pct: f32 },
+    /// Another app held a lot of video memory for most of the session.
+    BackgroundVram { name: String, avg_mb: u32 },
 }
 
 pub fn session_findings(s: &Session) -> Vec<Finding> {
@@ -104,10 +106,53 @@ pub fn session_findings(s: &Session) -> Vec<Finding> {
     if let Some(f) = background_gpu(s) {
         push(f);
     }
+    if let Some(f) = background_vram(s) {
+        push(f);
+    }
     out
 }
 
 /// A non-game process using ≥ 20% of the GPU on average, present in ≥ half of the snapshots.
+/// A non-game app holding at least 2 GB of video memory on average, in at least half the snapshots.
+fn background_vram(s: &Session) -> Option<Finding> {
+    let game = s.header.game.exe.to_ascii_lowercase();
+    let mut snaps = 0u32;
+    // (name, sum of MB, snapshots seen in); same-name processes added up per snapshot.
+    let mut acc: Vec<(String, u64, u32)> = Vec::new();
+    for r in &s.records {
+        let Record::Vram(v) = r else { continue };
+        snaps += 1;
+        let mut per_name: Vec<(&str, u64)> = Vec::new();
+        for u in &v.top {
+            if u.name.to_ascii_lowercase() == game
+                || super::rules::is_own_process(&u.name)
+                || super::rules::is_system_gpu_process(&u.name)
+            {
+                continue;
+            }
+            match per_name.iter_mut().find(|a| a.0.eq_ignore_ascii_case(&u.name)) {
+                Some(a) => a.1 += u.mb as u64,
+                None => per_name.push((&u.name, u.mb as u64)),
+            }
+        }
+        for (name, mb) in per_name {
+            match acc.iter_mut().find(|a| a.0.eq_ignore_ascii_case(name)) {
+                Some(a) => {
+                    a.1 += mb;
+                    a.2 += 1;
+                }
+                None => acc.push((name.to_string(), mb, 1)),
+            }
+        }
+    }
+    acc.into_iter()
+        .filter(|a| a.2 as f32 >= snaps as f32 * 0.5)
+        .map(|a| (a.0, (a.1 / a.2 as u64) as u32))
+        .filter(|a| a.1 >= 2048)
+        .max_by_key(|a| a.1)
+        .map(|(name, avg_mb)| Finding::BackgroundVram { name, avg_mb })
+}
+
 struct ProcGpu<'a> {
     name: &'a str,
     gpu_pct: f32,

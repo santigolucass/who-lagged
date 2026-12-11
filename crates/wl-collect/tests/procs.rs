@@ -41,3 +41,26 @@ fn at_most_fifteen_entries_dedup() {
     assert_eq!(names.len(), v.len());
     assert!(v.windows(2).all(|w| w[0].cpu_pct >= w[1].cpu_pct));
 }
+
+#[test]
+fn vram_top_from_pdh_instances() {
+    use wl_collect::procs::{vram_top, ProcCounters};
+    let names = vec![
+        ProcCounters { pid: 6964, name: "python.exe".into(), cpu_100ns: 0, io_bytes: 0 },
+        ProcCounters { pid: 1264, name: "dwm.exe".into(), cpu_100ns: 0, io_bytes: 0 },
+        ProcCounters { pid: 13380, name: "chrome.exe".into(), cpu_100ns: 0, io_bytes: 0 },
+    ];
+    let gb = 1024.0 * 1024.0 * 1024.0;
+    let inst = vec![
+        ("pid_1264_luid_0x00000000_0x0000ff90_phys_0".to_string(), 8.85 * gb),
+        ("pid_6964_luid_0x00000000_0x0000ff90_phys_0".to_string(), 11.0 * gb),
+        ("pid_6964_luid_0x00000000_0x0000aa00_phys_0".to_string(), 0.87 * gb),
+        ("pid_13380_luid_0x00000000_0x0000ff90_phys_0".to_string(), 0.16 * gb),
+        ("pid_999_luid_0x00000000_0x0000ff90_phys_0".to_string(), 0.5 * gb), // exited: no name
+        ("garbage".to_string(), gb),
+    ];
+    let top = vram_top(&inst, &names, 2);
+    assert_eq!(top.len(), 2);
+    assert_eq!((top[0].name.as_str(), top[0].mb), ("python.exe", 12_155));
+    assert_eq!(top[1].name, "dwm.exe");
+}

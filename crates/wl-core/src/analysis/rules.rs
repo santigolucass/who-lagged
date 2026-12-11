@@ -50,6 +50,8 @@ pub enum Evidence {
     CpuTotal { pct: f32 },
     CpuPerf { pct: f32, baseline: f32 },
     BackgroundProc { name: String, cpu_pct: f32, disk_mb_s: f32, gpu_pct: f32 },
+    /// An app holding this much dedicated video memory near the event.
+    VramHolder { name: String, mb: u32 },
     DriverReset,
     HardwareError,
 }
@@ -148,11 +150,17 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             let peak = *used.iter().max().unwrap();
             if peak as f32 >= total as f32 * 0.95 {
                 let rising = used.last() > used.first();
-                push(
-                    Culprit::VramFull,
-                    if rising { 0.8 } else { 0.6 },
-                    vec![Evidence::VramUsed { used_mb: peak, total_mb: total }],
-                );
+                let mut e = vec![Evidence::VramUsed { used_mb: peak, total_mb: total }];
+                // Who held it: the two largest holders in the nearest snapshot.
+                if let Some(v) = w.vram.iter().min_by(|a, b| {
+                    (a.t_ms - ev.start_ms).abs().total_cmp(&(b.t_ms - ev.start_ms).abs())
+                }) {
+                    let mut top: Vec<_> =
+                        v.top.iter().filter(|u| u.mb >= 256 && !is_system_gpu_process(&u.name)).collect();
+                    top.sort_by(|a, b| b.mb.cmp(&a.mb));
+                    e.extend(top.into_iter().take(2).map(|u| Evidence::VramHolder { name: u.name.clone(), mb: u.mb }));
+                }
+                push(Culprit::VramFull, if rising { 0.8 } else { 0.6 }, e);
             }
         }
     }

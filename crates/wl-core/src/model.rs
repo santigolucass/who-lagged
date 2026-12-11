@@ -63,6 +63,8 @@ pub enum Record {
     Sample(Sample),
     Procs(ProcSnapshot),
     Marker(Marker),
+    /// Added after format version 2 shipped; kept last so older files still read.
+    Vram(VramSnapshot),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -132,6 +134,19 @@ pub struct ProcSnapshot {
     pub top: Vec<ProcUsage>,
 }
 
+/// Which apps held dedicated video memory (largest first), every 5 s.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VramSnapshot {
+    pub t_ms: f64,
+    pub top: Vec<VramUse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VramUse {
+    pub name: String,
+    pub mb: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcUsage {
     pub name: String,
@@ -170,5 +185,6 @@ pub fn record_time(r: &Record) -> f64 {
         Record::Sample(s) => s.t_ms,
         Record::Procs(p) => p.t_ms,
         Record::Marker(m) => m.t_ms,
+        Record::Vram(v) => v.t_ms,
     }
 }

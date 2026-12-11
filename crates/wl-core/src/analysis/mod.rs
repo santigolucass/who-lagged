@@ -90,6 +90,32 @@ fn crash_severity(k: &CrashKind) -> u8 {
     }
 }
 
+/// When another app held the GPU or its memory for most of the session, "GPU maxed out" and
+/// "video memory full" are that app's doing: blame it (applied before weak culprits are dropped,
+/// since a condition that lasts all session is otherwise discounted as normal).
+fn blame_background_apps(findings: &[verdict::Finding], culprits: &mut [rules::CulpritScore]) {
+    for f in findings {
+        let (from, evidence) = match f {
+            verdict::Finding::BackgroundGpu { name, avg_pct } => (
+                Culprit::GpuMaxed,
+                rules::Evidence::BackgroundProc { name: name.clone(), cpu_pct: 0.0, disk_mb_s: 0.0, gpu_pct: *avg_pct },
+            ),
+            verdict::Finding::BackgroundVram { name, avg_mb } => {
+                (Culprit::VramFull, rules::Evidence::VramHolder { name: name.clone(), mb: *avg_mb })
+            }
+            _ => continue,
+        };
+        for c in culprits.iter_mut().filter(|c| c.culprit == from) {
+            c.culprit = Culprit::BackgroundApp;
+            c.score = c.score.max(0.75);
+            if !c.evidence.contains(&evidence) {
+                c.evidence.push(evidence.clone());
+            }
+        }
+    }
+    culprits.sort_by(|a, b| b.score.total_cmp(&a.score));
+}
+
 pub fn analyze(s: &Session, th: &Thresholds) -> Analysis {
     let cleaned = sane(s, th);
     let s = cleaned.as_ref().unwrap_or(s);
@@ -135,37 +161,19 @@ pub fn analyze(s: &Session, th: &Thresholds) -> Analysis {
         }
     }
     events.sort_by(|a, b| a.start_ms.total_cmp(&b.start_ms));
+    let findings = verdict::session_findings(s);
     let idx = window::TelemetryIndex::new(s);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = i as u32 + 1;
         let w = window::window_for(&idx, e, th);
         let mut c = rules::score_event(e, &w, &base, &s.header, th);
+        blame_background_apps(&findings, &mut c);
         if c.first().is_none_or(|c| c.score < th.culprit_min_score) {
             c = vec![rules::CulpritScore { culprit: Culprit::Unknown, score: 0.0, evidence: Vec::new() }];
         }
         e.culprits = c;
     }
 
-    let findings = verdict::session_findings(s);
-    // When another app held the GPU, "GPU maxed out, lower your settings" is the wrong advice:
-    // the GPU was full because of that app.
-    if let Some(verdict::Finding::BackgroundGpu { name, avg_pct }) =
-        findings.iter().find(|f| matches!(f, verdict::Finding::BackgroundGpu { .. }))
-    {
-        for e in events.iter_mut() {
-            for c in e.culprits.iter_mut().filter(|c| c.culprit == Culprit::GpuMaxed) {
-                c.culprit = Culprit::BackgroundApp;
-                c.score = c.score.max(0.75);
-                c.evidence.push(rules::Evidence::BackgroundProc {
-                    name: name.clone(),
-                    cpu_pct: 0.0,
-                    disk_mb_s: 0.0,
-                    gpu_pct: *avg_pct,
-                });
-            }
-            e.culprits.sort_by(|a, b| b.score.total_cmp(&a.score));
-        }
-    }
     let mut verdict = verdict::build_verdict(&events, &findings, th);
     verdict.crash = events
         .iter()

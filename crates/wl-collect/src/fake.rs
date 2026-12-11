@@ -49,6 +49,18 @@ impl ProcessSource for FakeProcs {
     }
 }
 
+/// No process usage, fixed video-memory holders.
+pub struct FakeVramProcs(pub Vec<wl_core::model::VramUse>);
+
+impl ProcessSource for FakeVramProcs {
+    fn snapshot(&mut self, t_ms: f64) -> ProcSnapshot {
+        ProcSnapshot { t_ms, top: Vec::new() }
+    }
+    fn vram(&mut self, t_ms: f64) -> Option<wl_core::model::VramSnapshot> {
+        Some(wl_core::model::VramSnapshot { t_ms, top: self.0.clone() })
+    }
+}
+
 pub struct FakeCrashes(pub Vec<(i64, CrashKind)>);
 
 impl CrashSource for FakeCrashes {

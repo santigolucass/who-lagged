@@ -36,6 +36,10 @@ pub trait TelemetrySource {
 /// Busiest non-game processes.
 pub trait ProcessSource {
     fn snapshot(&mut self, t_ms: f64) -> ProcSnapshot;
+    /// Which apps hold dedicated video memory; None when unavailable.
+    fn vram(&mut self, _t_ms: f64) -> Option<wl_core::model::VramSnapshot> {
+        None
+    }
 }
 
 /// Crash-related system events, as (unix ms, kind).

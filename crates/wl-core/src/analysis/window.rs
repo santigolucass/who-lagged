@@ -2,7 +2,7 @@
 use super::frames::Ranges;
 use super::Event;
 use crate::format::Session;
-use crate::model::{Marker, ProcSnapshot, Record, Sample};
+use crate::model::{Marker, ProcSnapshot, Record, Sample, VramSnapshot};
 use crate::thresholds::Thresholds;
 use serde::{Deserialize, Serialize};
 
@@ -82,6 +82,8 @@ pub struct TelemetryWindow<'a> {
     /// The last snapshot before `procs`, used as the "before" reference.
     pub procs_before: Option<&'a ProcSnapshot>,
     pub markers: Vec<&'a Marker>,
+    /// Video-memory snapshots near the event (±5 s).
+    pub vram: Vec<&'a VramSnapshot>,
 }
 
 /// Samples, process snapshots and markers pulled out of a session once, sorted by time,
@@ -90,22 +92,25 @@ pub struct TelemetryIndex<'a> {
     samples: Vec<&'a Sample>,
     procs: Vec<&'a ProcSnapshot>,
     markers: Vec<&'a Marker>,
+    vram: Vec<&'a VramSnapshot>,
 }
 
 impl<'a> TelemetryIndex<'a> {
     pub fn new(s: &'a Session) -> Self {
-        let mut idx = TelemetryIndex { samples: vec![], procs: vec![], markers: vec![] };
+        let mut idx = TelemetryIndex { samples: vec![], procs: vec![], markers: vec![], vram: vec![] };
         for r in &s.records {
             match r {
                 Record::Sample(x) => idx.samples.push(x),
                 Record::Procs(p) => idx.procs.push(p),
                 Record::Marker(m) => idx.markers.push(m),
+                Record::Vram(v) => idx.vram.push(v),
                 Record::Frame(_) => {}
             }
         }
         idx.samples.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
         idx.procs.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
         idx.markers.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
+        idx.vram.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
         idx
     }
 }
@@ -125,5 +130,6 @@ pub fn window_for<'a>(idx: &TelemetryIndex<'a>, ev: &Event, th: &Thresholds) -> 
         procs: range(&idx.procs, |x| x.t_ms, pa, pb),
         procs_before: before.checked_sub(1).map(|i| idx.procs[i]),
         markers: range(&idx.markers, |x| x.t_ms, a, b),
+        vram: range(&idx.vram, |x| x.t_ms, pa, pb),
     }
 }

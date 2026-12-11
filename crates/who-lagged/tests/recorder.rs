@@ -127,3 +127,22 @@ fn recorder_without_gpu() {
     let html = wl_report::html::render_html(&s, &a, wl_core::text::Lang::En);
     assert!(html.contains("</html>"));
 }
+
+#[test]
+fn video_memory_snapshot_written_with_process_snapshot() {
+    use wl_collect::fake::FakeVramProcs;
+    use wl_core::model::VramUse;
+    let now = Rc::new(Cell::new(0.0));
+    let src = Sources {
+        frames: Box::new(Ticker(now.clone())),
+        telemetry: Box::new(FakeTelemetry { gpu: true }),
+        procs: Box::new(FakeVramProcs(vec![VramUse { name: "python.exe".into(), mb: 11_870 }])),
+    };
+    let mut rec = Recorder::start(Vec::new(), &default_header("Test Game"), src).unwrap();
+    run(&mut rec, 0.0, 9999.0, 250.0, &now);
+    let s = read_session(&rec.finish(10_000.0, Some(0)).unwrap()[..]).unwrap();
+    let procs = s.records.iter().filter(|r| matches!(r, Record::Procs(_))).count();
+    let vram: Vec<_> = s.records.iter().filter_map(|r| if let Record::Vram(v) = r { Some(v) } else { None }).collect();
+    assert_eq!(vram.len(), procs);
+    assert_eq!(vram[0].top[0].mb, 11_870);
+}

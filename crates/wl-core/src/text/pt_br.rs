@@ -232,6 +232,7 @@ pub fn evidence(e: &Evidence) -> String {
         VramUsed { used_mb, total_mb } => {
             format!("Memória de vídeo: {:.1} de {:.1} GB em uso", gb(*used_mb), gb(*total_mb))
         }
+        VramHolder { name, mb } => format!("{name} estava ocupando {:.1} GB de memória de vídeo", gb(*mb)),
         RamAvail { mb, pct } => format!("Apenas {mb} MB de RAM livre ({pct:.0}%)"),
         CommitNearLimit { used_mb, limit_mb } => {
             format!("Memória comprometida {used_mb} de {limit_mb} MB (perto do limite)")
@@ -269,5 +270,8 @@ pub fn finding(f: &Finding) -> String {
         Finding::GpuDataUnavailable => key(Key::GpuDataUnavailable).into(),
         Finding::Truncated => key(Key::ReportTruncated).into(),
         Finding::BackgroundGpu { name, avg_pct } => format!("{name} usou cerca de {avg_pct:.0}% da sua placa de vídeo enquanto você jogava."),
+        Finding::BackgroundVram { name, avg_mb } => {
+            format!("{name} ocupou cerca de {:.1} GB da sua memória de vídeo enquanto você jogava.", gb(*avg_mb))
+        }
     }
 }

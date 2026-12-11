@@ -16,6 +16,7 @@ pub struct SessionBuilder {
     sample_fns: Vec<(f64, f64, SampleFn)>,
     procs: Vec<(f64, Vec<ProcUsage>)>,
     markers: Vec<Marker>,
+    vram: Vec<(f64, Vec<crate::model::VramUse>)>,
 }
 
 pub fn default_sample(t_ms: f64) -> Sample {
@@ -91,6 +92,7 @@ impl SessionBuilder {
             sample_fns: Vec::new(),
             procs: Vec::new(),
             markers: Vec::new(),
+            vram: Vec::new(),
         }
     }
 
@@ -122,6 +124,11 @@ impl SessionBuilder {
 
     pub fn procs_at(mut self, at_s: f64, top: Vec<ProcUsage>) -> Self {
         self.procs.push((at_s * 1000.0, top));
+        self
+    }
+
+    pub fn vram_at(mut self, at_s: f64, top: Vec<crate::model::VramUse>) -> Self {
+        self.vram.push((at_s * 1000.0, top));
         self
     }
 
@@ -191,6 +198,9 @@ impl SessionBuilder {
         }
         for (t, top) in self.procs {
             records.push(Record::Procs(ProcSnapshot { t_ms: t, top }));
+        }
+        for (t, top) in self.vram {
+            records.push(Record::Vram(crate::model::VramSnapshot { t_ms: t, top }));
         }
         for m in self.markers {
             records.push(Record::Marker(m));

@@ -58,3 +58,32 @@ pub fn top_procs(
     top.sort_by(|a, b| b.cpu_pct.total_cmp(&a.cpu_pct));
     top
 }
+
+/// Largest dedicated-video-memory holders from "GPU Process Memory(*)\\Dedicated Usage" instances
+/// ("pid_6964_luid_..._phys_0", bytes). One process can have several instances (adapters); they
+/// are added up. Pids not in `names` (exited) are dropped.
+pub fn vram_top(instances: &[(String, f64)], names: &[ProcCounters], n: usize) -> Vec<wl_core::model::VramUse> {
+    let mut per_pid: Vec<(u32, f64)> = Vec::new();
+    for (inst, bytes) in instances {
+        let Some(pid) = inst.strip_prefix("pid_").and_then(|r| r.split('_').next()).and_then(|p| p.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if !bytes.is_finite() || *bytes <= 0.0 {
+            continue;
+        }
+        match per_pid.iter_mut().find(|p| p.0 == pid) {
+            Some(p) => p.1 += bytes,
+            None => per_pid.push((pid, *bytes)),
+        }
+    }
+    per_pid.sort_by(|a, b| b.1.total_cmp(&a.1));
+    per_pid
+        .into_iter()
+        .filter_map(|(pid, b)| {
+            let name = names.iter().find(|c| c.pid == pid)?.name.clone();
+            Some(wl_core::model::VramUse { name, mb: (b / (1024.0 * 1024.0)).round() as u32 })
+        })
+        .take(n)
+        .collect()
+}

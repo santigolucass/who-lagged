@@ -67,6 +67,9 @@ impl<W: Write> Recorder<W> {
                 self.last_procs = Some(now_ms);
                 let p = self.src.procs.snapshot(now_ms);
                 self.out.write(&Record::Procs(p))?;
+                if let Some(v) = self.src.procs.vram(now_ms) {
+                    self.out.write(&Record::Vram(v))?;
+                }
             }
         }
         if now_ms - self.last_flush >= FLUSH_MS {

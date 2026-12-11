@@ -8,7 +8,7 @@ fn counts(s: &wl_core::format::Session) -> (usize, usize, usize) {
             Record::Frame(_) => c.0 += 1,
             Record::Sample(_) => c.1 += 1,
             Record::Procs(_) => c.2 += 1,
-            Record::Marker(_) => {}
+            Record::Marker(_) | Record::Vram(_) => {}
         }
     }
     c

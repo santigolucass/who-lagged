@@ -56,11 +56,15 @@ pub struct NtProcessSource {
     exclude: Vec<u32>,
     cores: u32,
     gpu: Option<Arc<Mutex<NvmlGpu>>>,
+    gpu_mem: Option<super::gpumem::GpuProcessMemory>,
 }
+
+/// Video-memory holders kept per snapshot.
+const VRAM_TOP: usize = 5;
 
 impl NtProcessSource {
     pub fn new(exclude_pids: Vec<u32>, gpu: Option<Arc<Mutex<NvmlGpu>>>) -> Self {
-        NtProcessSource { buf: vec![0; 64 * 1024], prev: Vec::new(), prev_t: None, exclude: exclude_pids, cores: logical_cores(), gpu }
+        NtProcessSource { buf: vec![0; 64 * 1024], prev: Vec::new(), prev_t: None, exclude: exclude_pids, cores: logical_cores(), gpu, gpu_mem: super::gpumem::GpuProcessMemory::open() }
     }
 
     fn read(&mut self) -> Vec<ProcCounters> {
@@ -118,5 +122,11 @@ impl ProcessSource for NtProcessSource {
         self.prev = cur;
         self.prev_t = Some(t_ms);
         ProcSnapshot { t_ms, top }
+    }
+
+    /// Uses the process names from the last `snapshot`.
+    fn vram(&mut self, t_ms: f64) -> Option<wl_core::model::VramSnapshot> {
+        let inst = self.gpu_mem.as_mut()?.read();
+        Some(wl_core::model::VramSnapshot { t_ms, top: crate::procs::vram_top(&inst, &self.prev, VRAM_TOP) })
     }
 }
