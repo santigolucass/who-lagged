@@ -1,6 +1,7 @@
 //! Data collectors for Who Lagged?. Pure parts build everywhere; OS collectors live in `win`.
 use wl_core::model::{CrashKind, FrameRec, ProcSnapshot, Sample};
 
+pub mod crash;
 pub mod presentmon;
 pub mod procs;
 #[cfg(windows)]
