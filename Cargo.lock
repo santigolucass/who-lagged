@@ -291,6 +291,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wl-collect"
+version = "0.1.0"
+dependencies = [
+ "wl-collect",
+ "wl-core",
+]
+
+[[package]]
 name = "wl-core"
 version = "0.1.0"
 dependencies = [
