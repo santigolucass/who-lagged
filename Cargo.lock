@@ -506,6 +506,7 @@ name = "wl-collect"
 version = "0.1.0"
 dependencies = [
  "nvml-wrapper",
+ "windows-sys",
  "wl-collect",
  "wl-core",
 ]
