@@ -8,6 +8,9 @@ license.workspace = true
 wl-core = { path = "../wl-core" }
 wl-report = { path = "../wl-report" }
 wl-collect = { path = "../wl-collect" }
+serde.workspace = true
+serde_json.workspace = true
+toml = "1"
 
 [dev-dependencies]
 wl-core = { path = "../wl-core", features = ["synth"] }
