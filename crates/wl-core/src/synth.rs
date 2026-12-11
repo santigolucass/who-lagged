@@ -199,3 +199,90 @@ impl SessionBuilder {
         Session { header: self.header, records, truncated: false }
     }
 }
+
+pub const SCENARIOS: &[&str] = &[
+    "healthy",
+    "gpu-thermal",
+    "vram-full",
+    "ram-swap",
+    "disk-hdd",
+    "cpu-bound",
+    "background-chrome",
+    "integrated-gpu",
+    "game-crash",
+];
+
+/// Named demo sessions (10 minutes at 60 FPS) for demos and end-to-end tests.
+pub fn scenario(name: &str) -> Option<Session> {
+    let base = |game: &str| SessionBuilder::new(game, 600.0, 60.0);
+    let times: Vec<f64> = (0..8).map(|i| 60.0 + i as f64 * 60.0).collect();
+    let with = |mut b: SessionBuilder, f: fn(&mut Sample)| {
+        for &at in &times {
+            b = b.frame_spike(at, 280.0).sample_between(at - 3.0, at + 1.0, f);
+        }
+        b
+    };
+    let s = match name {
+        "healthy" => base("Healthy Game").build(),
+        "gpu-thermal" => with(base("Cyberpunk 2077"), |s| {
+            let g = s.gpu.as_mut().unwrap();
+            g.throttle = ThrottleFlags(ThrottleFlags::HW_THERMAL);
+            g.temp_c = 87;
+            g.core_mhz = 1500;
+        })
+        .build(),
+        "vram-full" => {
+            let mut b = base("Texture Heavy");
+            for &at in &times {
+                b = b
+                    .frame_spike(at, 280.0)
+                    .sample_between(at - 3.0, at - 1.5, |s| s.gpu.as_mut().unwrap().vram_used_mb = 11800)
+                    .sample_between(at - 1.4, at + 1.0, |s| s.gpu.as_mut().unwrap().vram_used_mb = 12200);
+            }
+            b.build()
+        }
+        "ram-swap" => with(base("Open World"), |s| {
+            s.ram_avail_mb = 700;
+            s.hard_faults_per_s = 450.0;
+        })
+        .build(),
+        "disk-hdd" => with(base("Streaming Game").header_mut(|h| h.specs.game_drive = DriveKind::Hdd), |s| {
+            s.disk_active_pct = 99.0;
+            s.disk_queue = 3.5;
+        })
+        .build(),
+        "cpu-bound" => with(base("Strategy Sim"), |s| {
+            s.cpu_max_core_pct = 99.0;
+            s.cpu_total_pct = 70.0;
+            s.gpu.as_mut().unwrap().util_pct = 50;
+        })
+        .build(),
+        "background-chrome" => {
+            let mut b = base("Shooter");
+            for &at in &times {
+                b = b.frame_spike(at, 280.0).procs_at(
+                    at,
+                    vec![ProcUsage { name: "chrome.exe".into(), cpu_pct: 45.0, disk_mb_s: 2.0 }],
+                );
+            }
+            b.build()
+        }
+        "integrated-gpu" => base("Laptop Game")
+            .fps_between(0.0, 600.0, 24.0)
+            .frame_spike(200.0, 300.0)
+            .sample_between(0.0, 600.0, |s| {
+                let g = s.gpu.as_mut().unwrap();
+                g.game_on_this_gpu = Some(false);
+                g.util_pct = 2;
+            })
+            .build(),
+        "game-crash" => base("Crashy Game")
+            .frame_spike(120.0, 280.0)
+            .frame_spike(300.0, 280.0)
+            .marker(598.0, MarkerKind::Crash(CrashKind::GameCrash { exception_code: Some(0xC0000005) }))
+            .marker(599.0, MarkerKind::GameExited { exit_code: Some(-1073741819) })
+            .build(),
+        _ => return None,
+    };
+    Some(s)
+}

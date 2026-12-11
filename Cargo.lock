@@ -301,6 +301,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wl-replay"
+version = "0.1.0"
+dependencies = [
+ "wl-core",
+ "wl-report",
+]
+
+[[package]]
 name = "wl-report"
 version = "0.1.0"
 dependencies = [
