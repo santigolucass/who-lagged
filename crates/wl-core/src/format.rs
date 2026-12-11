@@ -55,6 +55,11 @@ impl<W: Write> SessionWriter<W> {
         self.out.flush()
     }
 
+    /// Flushes and returns the underlying writer.
+    pub fn into_inner(self) -> io::Result<W> {
+        self.out.into_inner().map_err(|e| e.into_error())
+    }
+
     fn write_frame<T: serde::Serialize>(&mut self, v: &T) -> io::Result<()> {
         let bytes = postcard::to_stdvec(v).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         self.out.write_all(&(bytes.len() as u32).to_le_bytes())?;

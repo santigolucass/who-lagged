@@ -1,0 +1,8 @@
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("Who Lagged? runs on Windows only.");
+    std::process::exit(1);
+}
+
+#[cfg(windows)]
+fn main() {}

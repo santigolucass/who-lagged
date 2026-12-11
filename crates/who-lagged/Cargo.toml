@@ -1,0 +1,14 @@
+[package]
+name = "who-lagged"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wl-core = { path = "../wl-core" }
+wl-report = { path = "../wl-report" }
+wl-collect = { path = "../wl-collect" }
+
+[dev-dependencies]
+wl-core = { path = "../wl-core", features = ["synth"] }
+wl-collect = { path = "../wl-collect", features = ["fake"] }

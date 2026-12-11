@@ -1,0 +1,2 @@
+//! Who Lagged? app logic. Platform-neutral modules are tested on any OS.
+pub mod recorder;
