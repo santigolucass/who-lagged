@@ -1,6 +1,7 @@
 //! Platform-neutral analysis: detection, culprit scoring, verdict.
 pub mod frames;
 pub mod rules;
+pub mod window;
 
 use crate::model::CrashKind;
 use rules::CulpritScore;
