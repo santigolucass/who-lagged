@@ -27,6 +27,11 @@ pub struct Thresholds {
     pub common_condition_frac: f32,
     /// …and its culprit score is multiplied by this.
     pub common_condition_factor: f32,
+    /// No frame for this long mid-session means the game wasn't drawing (alt-tab, minimized,
+    /// loading), not a freeze; the gap is left out of the analysis.
+    pub not_drawing_gap_s: f64,
+    /// Same, for the end of the session: no frames for this long before the game exits.
+    pub not_drawing_tail_s: f64,
 }
 
 impl Default for Thresholds {
@@ -53,6 +58,8 @@ impl Default for Thresholds {
             uncapped_ratio: 3.0,
             common_condition_frac: 0.5,
             common_condition_factor: 0.5,
+            not_drawing_gap_s: 5.0,
+            not_drawing_tail_s: 2.0,
         }
     }
 }

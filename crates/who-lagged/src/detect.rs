@@ -50,6 +50,8 @@ pub fn is_game_candidate(w: &WindowInfo, never_track: &[String]) -> bool {
 /// FileDescription → window title → exe name without ".exe".
 pub fn display_name(w: &WindowInfo) -> String {
     if let Some(d) = w.file_description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        // "Overwatch Application" → "Overwatch".
+        let d = d.strip_suffix(" Application").map(str::trim_end).filter(|x| !x.is_empty()).unwrap_or(d);
         return d.to_string();
     }
     let t = w.title.trim();

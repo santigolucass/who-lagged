@@ -104,11 +104,12 @@ fn insufficient_data() {
 fn uncapped_and_hang() {
     let s = SessionBuilder::new("G", 300.0, 60.0)
         .fps_between(0.0, 60.0, 1200.0)
-        .frame_spike(150.0, 12_000.0)
+        .frame_spike(150.0, 4_000.0)
         .build();
     let (sum, st, lo) = run(&s);
     assert_eq!(st.len(), 1, "{st:?}");
-    assert!(st[0].worst_frame_ms >= 12_000.0);
+    // Gaps of 5 s or more are "not drawing" (alt-tab, minimized); see not_drawing.rs.
+    assert!(st[0].worst_frame_ms >= 4_000.0);
     assert!(lo.is_empty(), "hang must not also be a low-fps period: {lo:?}");
     assert!((1000.0 / sum.median_frame_ms - 60.0).abs() < 3.0, "time-weighted median {}", sum.median_frame_ms);
 }

@@ -108,6 +108,11 @@ pub fn session_findings(s: &Session) -> Vec<Finding> {
 }
 
 /// A non-game process using ≥ 20% of the GPU on average, present in ≥ half of the snapshots.
+struct ProcGpu<'a> {
+    name: &'a str,
+    gpu_pct: f32,
+}
+
 fn background_gpu(s: &Session) -> Option<Finding> {
     let game = s.header.game.exe.to_ascii_lowercase();
     let mut snaps = 0u32;
@@ -116,7 +121,15 @@ fn background_gpu(s: &Session) -> Option<Finding> {
     for r in &s.records {
         let Record::Procs(p) = r else { continue };
         snaps += 1;
+        // Several processes can share a name (python.exe workers): add them up per snapshot.
+        let mut per_name: Vec<(String, f32)> = Vec::new();
         for u in &p.top {
+            match per_name.iter_mut().find(|a| a.0.eq_ignore_ascii_case(&u.name)) {
+                Some(a) => a.1 += if u.gpu_pct.is_finite() { u.gpu_pct } else { f32::NAN },
+                None => per_name.push((u.name.clone(), u.gpu_pct)),
+            }
+        }
+        for u in per_name.iter().map(|(name, gpu_pct)| ProcGpu { name, gpu_pct: *gpu_pct }) {
             if u.name.to_ascii_lowercase() == game
                 || super::rules::is_own_process(&u.name)
                 || super::rules::is_system_gpu_process(&u.name)
@@ -129,7 +142,7 @@ fn background_gpu(s: &Session) -> Option<Finding> {
                     a.1 += u.gpu_pct;
                     a.2 += 1;
                 }
-                None => acc.push((u.name.clone(), u.gpu_pct, 1)),
+                None => acc.push((u.name.to_string(), u.gpu_pct, 1)),
             }
         }
     }

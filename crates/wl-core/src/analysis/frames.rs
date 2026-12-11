@@ -68,19 +68,63 @@ pub fn active_ranges(s: &Session, end_ms: f64) -> Vec<(f64, f64)> {
     out
 }
 
+/// Spans where the game presented no frames: gaps of at least `not_drawing_gap_s` between two
+/// frames (the frame that ends the gap included), and the end of the session after the last frame.
+pub fn not_drawing(frames: &[FrameRec], end_ms: f64, th: &Thresholds) -> Vec<(f64, f64)> {
+    const EPS: f64 = 1e-3;
+    let gap = th.not_drawing_gap_s * 1000.0;
+    let mut out = Vec::new();
+    let Some(first) = frames.first() else { return out };
+    if first.t_ms >= gap {
+        out.push((0.0, first.t_ms + EPS));
+    }
+    for w in frames.windows(2) {
+        if w[1].t_ms - w[0].t_ms >= gap {
+            out.push((w[0].t_ms + EPS, w[1].t_ms + EPS));
+        }
+    }
+    let last = frames[frames.len() - 1].t_ms;
+    if end_ms - last >= th.not_drawing_tail_s * 1000.0 {
+        out.push((last + EPS, end_ms));
+    }
+    out
+}
+
+/// `ranges` minus `cut`.
+fn subtract(ranges: &[(f64, f64)], cut: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut out = ranges.to_vec();
+    for &(ca, cb) in cut {
+        out = out
+            .into_iter()
+            .flat_map(|(a, b)| {
+                let mut v = Vec::new();
+                if ca > a {
+                    v.push((a, ca.min(b)));
+                }
+                if cb < b {
+                    v.push((cb.max(a), b));
+                }
+                v.into_iter().filter(|(x, y)| y > x)
+            })
+            .collect();
+    }
+    out
+}
+
 pub fn analysis_ranges(s: &Session, frames: &[FrameRec], th: &Thresholds) -> Ranges {
     let end_rec = s.records.iter().map(record_time).filter(|t| t.is_finite()).fold(0.0, f64::max);
     let end_ms = frames.last().map(|f| f.t_ms).unwrap_or(0.0).max(end_rec);
     let active = active_ranges(s, end_ms);
     let warm = th.warmup_s * 1000.0;
-    let trimmed: Vec<(f64, f64)> = active
+    let drawing = subtract(&active, &not_drawing(frames, end_ms, th));
+    let trimmed: Vec<(f64, f64)> = drawing
         .iter()
         .filter_map(|&(a, b)| {
             let a2 = a.max(warm);
             (b > a2).then_some((a2, b))
         })
         .collect();
-    let analysis = if total(&trimmed) >= th.min_recorded_s * 1000.0 { trimmed } else { active.clone() };
+    let analysis = if total(&trimmed) >= th.min_recorded_s * 1000.0 { trimmed } else { drawing };
     Ranges { active, analysis, end_ms }
 }
 

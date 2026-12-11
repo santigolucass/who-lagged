@@ -67,6 +67,10 @@ use crate::model::{CrashKind, DriveKind, MarkerKind, SessionHeader};
 use crate::thresholds::Thresholds;
 
 /// Windows' own compositor and session processes draw every frame of every game; they show GPU use
+/// A background app reading or writing at least this much while the game drive was busy is
+/// taken as the reason it was busy.
+const HEAVY_DISK_MB_S: f32 = 100.0;
+
 /// whenever anything runs and are never the "other app" to blame.
 pub(crate) fn is_system_gpu_process(name: &str) -> bool {
     ["dwm.exe", "csrss.exe"].iter().any(|n| name.eq_ignore_ascii_case(n))
@@ -88,6 +92,7 @@ fn fmin(it: impl Iterator<Item = f32>) -> Option<f32> {
 pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &SessionHeader, th: &Thresholds) -> Vec<CulpritScore> {
     let specs = &header.specs;
     let mut out: Vec<CulpritScore> = Vec::new();
+    let mut disk_app = false;
     let mut push = |culprit, score: f32, evidence| {
         if score > 0.0 {
             out.push(CulpritScore { culprit, score, evidence });
@@ -191,7 +196,30 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             if queue >= 2.0 {
                 e.push(Evidence::DiskQueue { q: queue });
             }
-            push(Culprit::DiskBottleneck, if hdd { 0.85 } else { 0.75 }, e);
+            let disk_score = if hdd { 0.85 } else { 0.75 };
+            // Another app moving this much data is what kept the drive busy: name it.
+            let game = header.game.exe.to_ascii_lowercase();
+            let writer = w
+                .procs
+                .iter()
+                .copied()
+                .chain(w.procs_before)
+                .flat_map(|p| p.top.iter())
+                .filter(|u| u.name.to_ascii_lowercase() != game && !is_own_process(&u.name))
+                .filter(|u| u.disk_mb_s.is_finite() && u.disk_mb_s >= HEAVY_DISK_MB_S)
+                .max_by(|a, b| a.disk_mb_s.total_cmp(&b.disk_mb_s));
+            if let Some(u) = writer {
+                disk_app = true;
+                let mut ev = vec![Evidence::BackgroundProc {
+                    name: u.name.clone(),
+                    cpu_pct: u.cpu_pct,
+                    disk_mb_s: u.disk_mb_s,
+                    gpu_pct: u.gpu_pct,
+                }];
+                ev.extend(e.iter().cloned());
+                push(Culprit::BackgroundApp, disk_score + 0.05, ev);
+            }
+            push(Culprit::DiskBottleneck, disk_score, e);
         }
 
         // CPU.
@@ -243,7 +271,7 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             }
         }
     }
-    if let Some((_, u)) = best {
+    if let Some((_, u)) = best.filter(|_| !disk_app) {
         push(
             Culprit::BackgroundApp,
             0.7,

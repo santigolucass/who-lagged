@@ -92,3 +92,12 @@ fn notepad_never_a_game() {
         assert!(!is_game_candidate(&win(21, exe, true), &[]), "{exe}");
     }
 }
+
+#[test]
+fn application_suffix_trimmed() {
+    let mut w = win(30, "Overwatch.exe", true);
+    w.file_description = Some("Overwatch Application".into());
+    assert_eq!(display_name(&w), "Overwatch");
+    w.file_description = Some("Application".into());
+    assert_eq!(display_name(&w), "Application");
+}

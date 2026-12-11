@@ -167,3 +167,18 @@ fn results_sorted_desc() {
     assert!(v.windows(2).all(|w| w[0].score >= w[1].score));
     assert_eq!(v[0].culprit, Culprit::GpuThermal);
 }
+
+/// Lucas's session: python.exe (AI generation) wrote ~1 GB/s while the game drive was busy.
+/// The busy disk was that app's doing, so the app is the culprit, named with its disk use.
+#[test]
+fn busy_disk_with_heavy_background_writer_blames_the_app() {
+    let heavy = |mb: f32| vec![wl_core::model::ProcUsage { name: "python.exe".into(), cpu_pct: 6.0, disk_mb_s: mb, gpu_pct: 30.0 }];
+    let s = b()
+        .procs_at(145.0, heavy(900.0))
+        .procs_at(150.0, heavy(900.0))
+        .sample_between(147.0, 151.0, |s| s.disk_queue = 13.0)
+        .build();
+    let c = score(&s);
+    assert_eq!(c[0].culprit, Culprit::BackgroundApp, "{c:?}");
+    assert!(c[0].evidence.iter().any(|e| matches!(e, wl_core::analysis::rules::Evidence::BackgroundProc { name, disk_mb_s, .. } if name == "python.exe" && *disk_mb_s >= 900.0)), "{c:?}");
+}
