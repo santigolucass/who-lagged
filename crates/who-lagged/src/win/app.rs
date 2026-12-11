@@ -6,7 +6,7 @@ use crate::autostart::set_autostart;
 use crate::detect::{app_list, display_name, AppEntry, GameWatcher, WindowInfo};
 use crate::recorder::{RecState, Recorder, Sources};
 use crate::settings::Settings;
-use crate::storage::{finalize_session, recover_dirs, unfinished_dirs, Paths, SESSION_FILE};
+use crate::storage::{abandon_session_dir, finalize_session, recover_dirs, unfinished_dirs, Paths, SESSION_FILE};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -18,11 +18,11 @@ use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, SetDefaultDllD
 use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::System::Time::{GetDynamicTimeZoneInformation, DYNAMIC_TIME_ZONE_INFORMATION};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
-use wl_collect::presentmon::{presentmon_command, PresentMonSource};
+use wl_collect::presentmon::{presentmon_command, Clock, PresentMonSource};
 use wl_collect::win::eventlog::EventLogCrashes;
 use wl_collect::win::ntprocs::NtProcessSource;
 use wl_collect::win::nvml::NvmlGpu;
-use wl_collect::win::pdh::WinTelemetry;
+use wl_collect::win::pdh::{own_cpu_mark, WinTelemetry};
 use wl_collect::win::specs::system_specs;
 use wl_collect::win::util::ProcHandle;
 use wl_collect::{CollectError, CrashSource, FrameSource};
@@ -179,6 +179,7 @@ impl App {
 
     fn start_session(&mut self, mut w: WindowInfo) {
         let Some(game) = ProcHandle::open(w.pid) else { return };
+        let cpu_mark = own_cpu_mark();
         w.file_description = file_description(&w.exe_path);
         let name = display_name(&w);
         let exe_path = Path::new(&w.exe_path);
@@ -198,13 +199,20 @@ impl App {
             specs,
         };
         let Ok(dir) = self.paths.new_session_dir(&header) else { return };
-        let Ok(file) = File::create(dir.join(SESSION_FILE)) else { return };
+        let Ok(file) = File::create(dir.join(SESSION_FILE)) else {
+            abandon_session_dir(&dir);
+            return;
+        };
         let started = Instant::now();
+        let qpc = wl_collect::win::util::qpc_now();
 
         let pm_exe = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("PresentMon.exe")));
         let mut pm_pid = None;
         let frames: Box<dyn FrameSource> = match pm_exe.filter(|p| p.exists()) {
-            Some(p) => match PresentMonSource::spawn(presentmon_command(&p, w.pid), started.elapsed().as_secs_f64() * 1000.0) {
+            Some(p) => match PresentMonSource::spawn(
+                presentmon_command(&p, w.pid),
+                Clock { spawn_ms: started.elapsed().as_secs_f64() * 1000.0, qpc: Some(qpc) },
+            ) {
                 Ok(src) => {
                     pm_pid = Some(src.pid());
                     Box::new(src)
@@ -217,10 +225,15 @@ impl App {
         exclude.extend(pm_pid);
         let sources = Sources {
             frames,
-            telemetry: Box::new(WinTelemetry::new(w.pid, exe_path, pm_pid, self.nvml.clone())),
+            telemetry: Box::new(WinTelemetry::new(w.pid, exe_path, pm_pid, self.nvml.clone()).counting_from(cpu_mark)),
             procs: Box::new(NtProcessSource::new(exclude, self.nvml.clone())),
         };
-        let Ok(rec) = Recorder::start(file, &header, sources) else { return };
+        let Ok(rec) = Recorder::start(file, &header, sources) else {
+            // The sources are dropped by now, PresentMon with them; its trace session may remain.
+            wl_collect::win::etw::stop_session(wl_collect::win::etw::SESSION_NAME);
+            abandon_session_dir(&dir);
+            return;
+        };
         self.active = Some(Active { rec, dir, pid: w.pid, exe: w.exe, name, game, started, started_unix_ms });
     }
 
@@ -260,6 +273,14 @@ impl App {
         }
     }
 
+    /// Windows is logging off or shutting down and will end the process within seconds: save the
+    /// recording now. The folder keeps its lock, so the report is made at the next start.
+    fn end_for_shutdown(&mut self) {
+        let Some(a) = self.active.take() else { return };
+        let _ = a.rec.finish_now(a.started.elapsed().as_secs_f64() * 1000.0);
+        wl_collect::win::etw::stop_session(wl_collect::win::etw::SESSION_NAME);
+    }
+
     fn toggle_pause(&mut self) {
         if let Some(a) = self.active.as_mut() {
             let now = a.started.elapsed().as_secs_f64() * 1000.0;
@@ -290,9 +311,14 @@ impl App {
                 }
             }
             ID_AUTOSTART => {
-                self.settings.start_with_windows = !self.settings.start_with_windows;
-                let _ = set_autostart(self.settings.start_with_windows);
-                self.save_settings();
+                // Saved only if Windows took the change, so the tick mark tells the truth.
+                let want = !self.settings.start_with_windows;
+                if set_autostart(want).is_ok() {
+                    self.settings.start_with_windows = want;
+                    self.save_settings();
+                } else {
+                    message_box(t(self.lang, Key::AutostartFailed));
+                }
             }
             ID_OPEN_ON_EXIT => {
                 self.settings.open_report_on_exit = !self.settings.open_report_on_exit;
@@ -451,6 +477,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         let Some(app) = guard.as_mut() else { return false };
         match msg {
             WM_TIMER if wp == TIMER_ID => app.tick(),
+            WM_ENDSESSION if wp != 0 => app.end_for_shutdown(),
             WM_TRAY => match lp as u32 {
                 WM_RBUTTONUP | WM_LBUTTONUP | WM_CONTEXTMENU => app.show_menu(),
                 _ => {}

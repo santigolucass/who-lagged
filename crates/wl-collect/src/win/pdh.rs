@@ -24,7 +24,8 @@ struct Counters {
 pub struct WinTelemetry {
     query: PDH_HQUERY,
     c: Counters,
-    core_buf: Vec<u8>,
+    /// 8-byte aligned, as PDH_FMT_COUNTERVALUE_ITEM_W needs.
+    core_buf: Vec<u64>,
     game_pid: u32,
     game: Option<ProcHandle>,
     me: Option<ProcHandle>,
@@ -60,7 +61,20 @@ fn value(h: PDH_HCOUNTER) -> f64 {
     if d.is_finite() { d } else { 0.0 }
 }
 
+/// Our own CPU time now. Passed to `WinTelemetry::counting_from` when a session starts, so the
+/// first sample's "Who Lagged? CPU" includes the start-up work (ours and PresentMon's).
+pub fn own_cpu_mark() -> (Instant, u64) {
+    let cpu = ProcHandle::open(unsafe { GetCurrentProcessId() }).map(|h| h.cpu_100ns()).unwrap_or(0);
+    (Instant::now(), cpu)
+}
+
 impl WinTelemetry {
+    /// Measures our CPU use from `mark` (see `own_cpu_mark`) instead of from the first sample.
+    pub fn counting_from(mut self, mark: (Instant, u64)) -> Self {
+        self.last_self = Some(mark);
+        self
+    }
+
     pub fn new(game_pid: u32, game_exe_path: &Path, presentmon_pid: Option<u32>, gpu: Option<Arc<Mutex<NvmlGpu>>>) -> WinTelemetry {
         let mut query: PDH_HQUERY = std::ptr::null_mut();
         unsafe { PdhOpenQueryW(std::ptr::null(), 0, &mut query) };
@@ -96,12 +110,12 @@ impl WinTelemetry {
         if h.is_null() {
             return 0.0;
         }
-        let (mut size, mut count) = (self.core_buf.len() as u32, 0u32);
+        let (mut size, mut count) = ((self.core_buf.len() * 8) as u32, 0u32);
         let mut st = unsafe {
             PdhGetFormattedCounterArrayW(h, PDH_FMT_DOUBLE, &mut size, &mut count, self.core_buf.as_mut_ptr().cast())
         };
         if st == PDH_MORE_DATA {
-            self.core_buf.resize(size as usize + 64, 0);
+            self.core_buf.resize((size as usize).div_ceil(8) + 8, 0);
             st = unsafe {
                 PdhGetFormattedCounterArrayW(h, PDH_FMT_DOUBLE, &mut size, &mut count, self.core_buf.as_mut_ptr().cast())
             };
@@ -162,6 +176,11 @@ pub fn drive_letter(p: &Path) -> Option<char> {
 }
 
 impl TelemetrySource for WinTelemetry {
+    fn restart(&mut self, _t_ms: f64) {
+        unsafe { PdhCollectQueryData(self.query) };
+        self.self_usage();
+    }
+
     fn sample(&mut self, t_ms: f64) -> Sample {
         unsafe { PdhCollectQueryData(self.query) };
         let gpu = self.gpu.as_ref().and_then(|g| g.lock().ok().and_then(|mut g| g.sample(self.game_pid)));

@@ -110,8 +110,11 @@ impl<W: Write> Recorder<W> {
         if self.state == RecState::Paused {
             let _ = self.drain_frames(); // discard what arrived while paused
             self.state = RecState::Recording;
-            self.last_sample = None;
-            self.last_procs = None;
+            // Fresh baselines: rates in the next readings cover time after the resume only.
+            self.src.telemetry.restart(now_ms);
+            self.src.procs.restart(now_ms);
+            self.last_sample = Some(now_ms);
+            self.last_procs = Some(now_ms);
             let _ = self.out.write(&Record::Marker(Marker { t_ms: now_ms, kind: MarkerKind::Resumed }));
         }
     }
@@ -121,9 +124,22 @@ impl<W: Write> Recorder<W> {
         self.out.write(&Record::Marker(m))
     }
 
-    pub fn finish(mut self, now_ms: f64, exit_code: Option<i32>) -> io::Result<W> {
+    pub fn finish(self, now_ms: f64, exit_code: Option<i32>) -> io::Result<W> {
+        self.finish_with(now_ms, exit_code, false)
+    }
+
+    /// Like `finish`, but kills the frame source instead of waiting for it (Windows shutdown).
+    pub fn finish_now(self, now_ms: f64) -> io::Result<W> {
+        self.finish_with(now_ms, None, true)
+    }
+
+    fn finish_with(mut self, now_ms: f64, exit_code: Option<i32>, kill: bool) -> io::Result<W> {
         self.drain_frames()?;
-        self.src.frames.stop();
+        if kill {
+            self.src.frames.kill();
+        } else {
+            self.src.frames.stop();
+        }
         self.out.write(&Record::Marker(Marker { t_ms: now_ms, kind: MarkerKind::GameExited { exit_code } }))?;
         self.out.flush()?;
         self.out.into_inner()

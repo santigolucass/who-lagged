@@ -81,7 +81,10 @@ fn durations() {
 #[test]
 fn tray_status_formats_minutes() {
     use wl_core::text::{tray_status, TrayState};
-    assert_eq!(tray_status(Lang::En, TrayState::Recording, "Overwatch", 125), "Recording Overwatch: 02:05");
-    assert_eq!(tray_status(Lang::PtBr, TrayState::Paused, "Overwatch", 3725), "Pausado: Overwatch (1:02:05)");
+    // Whole minutes only, so the tooltip (a call into Explorer) changes once a minute, not every second.
+    assert_eq!(tray_status(Lang::En, TrayState::Recording, "Overwatch", 125), "Recording Overwatch: 2 min");
+    assert_eq!(tray_status(Lang::En, TrayState::Recording, "Overwatch", 179), "Recording Overwatch: 2 min");
+    assert_eq!(tray_status(Lang::En, TrayState::Recording, "Overwatch", 20), "Recording Overwatch: 0 min");
+    assert_eq!(tray_status(Lang::PtBr, TrayState::Paused, "Overwatch", 3725), "Pausado: Overwatch (1 h 02 min)");
     assert_eq!(tray_status(Lang::En, TrayState::Idle, "", 0), t(Lang::En, Key::TrayIdle));
 }

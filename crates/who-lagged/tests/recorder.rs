@@ -146,3 +146,80 @@ fn video_memory_snapshot_written_with_process_snapshot() {
     assert_eq!(vram.len(), procs);
     assert_eq!(vram[0].top[0].mb, 11_870);
 }
+
+/// Counts `restart` calls, so a test can see the rate baseline was reset on resume.
+struct Restarts(Rc<Cell<f64>>);
+impl wl_collect::TelemetrySource for Restarts {
+    fn sample(&mut self, t_ms: f64) -> wl_core::model::Sample {
+        wl_collect::fake::FakeTelemetry { gpu: false }.sample(t_ms)
+    }
+    fn restart(&mut self, t_ms: f64) {
+        self.0.set(t_ms);
+    }
+}
+impl wl_collect::ProcessSource for Restarts {
+    fn snapshot(&mut self, t_ms: f64) -> wl_core::model::ProcSnapshot {
+        wl_core::model::ProcSnapshot { t_ms, top: Vec::new() }
+    }
+    fn restart(&mut self, t_ms: f64) {
+        self.0.set(t_ms);
+    }
+}
+
+/// Rates (disk, page faults, CPU per process) after a resume are measured from the resume, not
+/// averaged over the pause.
+#[test]
+fn resume_restarts_rate_baselines() {
+    let now = Rc::new(Cell::new(0.0));
+    let (tel, procs) = (Rc::new(Cell::new(-1.0)), Rc::new(Cell::new(-1.0)));
+    let src = Sources {
+        frames: Box::new(Ticker(now.clone())),
+        telemetry: Box::new(Restarts(tel.clone())),
+        procs: Box::new(Restarts(procs.clone())),
+    };
+    let mut rec = Recorder::start(Vec::new(), &default_header("Test Game"), src).unwrap();
+    run(&mut rec, 0.0, 2999.0, 250.0, &now);
+    rec.pause(3000.0);
+    run(&mut rec, 3000.0, 5999.0, 250.0, &now);
+    rec.resume(6000.0);
+    assert_eq!((tel.get(), procs.get()), (6000.0, 6000.0));
+    run(&mut rec, 6000.0, 14_000.0, 250.0, &now);
+    let s = read_session(&rec.finish(14_000.0, Some(0)).unwrap()[..]).unwrap();
+    let first_sample = s.records.iter().find_map(|r| match r {
+        Record::Sample(x) if x.t_ms >= 6000.0 => Some(x.t_ms),
+        _ => None,
+    });
+    let first_procs = s.records.iter().find_map(|r| match r {
+        Record::Procs(x) if x.t_ms >= 6000.0 => Some(x.t_ms),
+        _ => None,
+    });
+    assert_eq!(first_sample, Some(7000.0));
+    assert_eq!(first_procs, Some(11_000.0));
+}
+
+/// Records whether the frame source was stopped gracefully or killed.
+struct StopKind(Rc<Cell<u8>>);
+impl FrameSource for StopKind {
+    fn drain(&mut self, _out: &mut Vec<FrameRec>) -> Result<(), CollectError> {
+        Ok(())
+    }
+    fn stop(&mut self) {
+        self.0.set(1);
+    }
+    fn kill(&mut self) {
+        self.0.set(2);
+    }
+}
+
+/// Windows is shutting down: there are only a few seconds, so PresentMon is killed rather than
+/// given its grace period, and the exit marker is still written.
+#[test]
+fn finish_now_kills_frames_and_marks_exit() {
+    let how = Rc::new(Cell::new(0));
+    let mut rec = Recorder::start(Vec::new(), &default_header("Test Game"), sources(Box::new(StopKind(how.clone())), true)).unwrap();
+    rec.tick(0.0).unwrap();
+    let bytes = rec.finish_now(1500.0).unwrap();
+    assert_eq!(how.get(), 2);
+    let s = read_session(&bytes[..]).unwrap();
+    assert!(s.records.iter().any(|r| matches!(r, Record::Marker(m) if matches!(m.kind, MarkerKind::GameExited { exit_code: None }))));
+}

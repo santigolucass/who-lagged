@@ -1,9 +1,11 @@
-//! Notification-area icon: grey idle, green recording, amber paused. Icons are drawn in code.
+//! Notification-area icon: grey idle, green recording, amber paused. Icons are drawn in code
+//! (`crate::icon`) at the size Windows uses for the screen the taskbar is on.
 use super::wide;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
-use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, HICON, ICONINFO};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, HICON, ICONINFO, SM_CXSMICON};
 
 pub const WM_TRAY: u32 = 0x8000 + 1; // WM_APP + 1
 
@@ -22,28 +24,19 @@ fn rgb(c: IconColor) -> (u8, u8, u8) {
     }
 }
 
-/// A 16×16 anti-aliased filled circle with alpha.
-fn make_icon(c: IconColor) -> HICON {
-    const N: usize = 16;
-    let (r, g, b) = rgb(c);
-    let mut px = vec![0u8; N * N * 4];
-    for y in 0..N {
-        for x in 0..N {
-            let (dx, dy) = (x as f32 + 0.5 - 8.0, y as f32 + 0.5 - 8.0);
-            let a = (7.0 - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
-            let i = (y * N + x) * 4;
-            let a8 = (a * 255.0) as u8;
-            // premultiplied BGRA
-            px[i] = (b as f32 * a) as u8;
-            px[i + 1] = (g as f32 * a) as u8;
-            px[i + 2] = (r as f32 * a) as u8;
-            px[i + 3] = a8;
-        }
-    }
-    let mask = [0u8; N * N / 8];
+/// The icon at the notification area's size for this screen's scaling (16 px at 100%, 32 px at 200%).
+fn make_icon(hwnd: HWND, c: IconColor) -> HICON {
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    let n = match unsafe { GetSystemMetricsForDpi(SM_CXSMICON, if dpi == 0 { 96 } else { dpi }) } {
+        s if (16..=64).contains(&s) => s as usize,
+        _ => 16,
+    };
+    let px = crate::icon::icon_pixels(n, rgb(c));
+    // Monochrome rows are padded to 16 bits; an all-zero mask lets the alpha channel decide.
+    let mask = vec![0u8; n.div_ceil(16) * 2 * n];
     unsafe {
-        let color = CreateBitmap(N as i32, N as i32, 1, 32, px.as_ptr().cast());
-        let mask = CreateBitmap(N as i32, N as i32, 1, 1, mask.as_ptr().cast());
+        let color = CreateBitmap(n as i32, n as i32, 1, 32, px.as_ptr().cast());
+        let mask = CreateBitmap(n as i32, n as i32, 1, 1, mask.as_ptr().cast());
         let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
         let icon = CreateIconIndirect(&info);
         DeleteObject(color);
@@ -63,7 +56,7 @@ pub struct Tray {
 
 impl Tray {
     pub fn new(hwnd: HWND) -> Tray {
-        let icons = [make_icon(IconColor::Idle), make_icon(IconColor::Recording), make_icon(IconColor::Paused)];
+        let icons = [IconColor::Idle, IconColor::Recording, IconColor::Paused].map(|c| make_icon(hwnd, c));
         let mut t = Tray { hwnd, icons, color: IconColor::Idle, tip: "Who Lagged?".into(), added: false };
         t.added = t.notify(NIM_ADD);
         t

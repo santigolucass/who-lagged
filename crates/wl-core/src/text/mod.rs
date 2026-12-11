@@ -50,7 +50,7 @@ keys!(
     HistoryEmpty, ColGame, ColDate, ColResult, Confidence, Legend, CrashGame, CrashDriver, CrashPc, CrashHardware,
     CrashCauseLabel, CrashNoCause, PerformanceHeading, ShortSession, TrayIdle, TrayPause, TrayResume, TrayOpenLast,
     TrayHistory, TrayStartWithWindows, TrayOpenReportOnExit, TrayLanguage, TrayLangAuto, TrayNeverTrack, TrayRecordApp, TrayNoApps, TrayOpenFolder,
-    TrayAbout, TrayQuit, AlreadyRunning, AnalyzingToast, NoReportYet, AboutText,
+    TrayAbout, TrayQuit, AlreadyRunning, AutostartFailed, NoReportYet, AboutText,
 );
 
 pub struct CulpritText {
@@ -149,7 +149,9 @@ pub enum TrayState {
 
 /// Tray tooltip / status line, e.g. "Recording Overwatch: 02:05".
 pub fn tray_status(lang: Lang, state: TrayState, game: &str, secs: u64) -> String {
-    let clock = fmt_clock(secs as f64 * 1000.0);
+    // Whole minutes: the tooltip then changes once a minute (each change is a call into Explorer).
+    let m = secs / 60;
+    let clock = if m >= 60 { format!("{} h {:02} min", m / 60, m % 60) } else { format!("{m} min") };
     match (lang, state) {
         (_, TrayState::Idle) => t(lang, Key::TrayIdle).to_string(),
         (Lang::En, TrayState::Recording) => format!("Recording {game}: {clock}"),

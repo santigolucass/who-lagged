@@ -122,3 +122,14 @@ fn dir_name_collision_gets_suffix() {
     assert!(b.file_name().unwrap().to_string_lossy().ends_with("-2"));
     fs::remove_dir_all(root).unwrap();
 }
+
+/// A recording that fails to start (disk full, file locked) leaves nothing behind: no empty
+/// folder for the history page, nothing for start-up recovery to trip on.
+#[test]
+fn abandoned_session_dir_is_removed() {
+    let paths = Paths { root: tmp("abandon") };
+    let dir = paths.new_session_dir(&wl_core::synth::default_header("Test Game")).unwrap();
+    who_lagged::storage::abandon_session_dir(&dir);
+    assert!(!dir.exists());
+    assert!(who_lagged::storage::unfinished_dirs(&paths).is_empty());
+}

@@ -5,18 +5,25 @@ use wl_core::model::FrameRec;
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColumnMap {
     pub time: usize,
+    /// The time column is `TimeInQPC` (raw counter ticks) rather than `TimeInMs`.
+    pub time_qpc: bool,
     pub between_presents: usize,
     pub between_display: Option<usize>,
     pub gpu_busy: Option<usize>,
     pub pid: Option<usize>,
 }
 
-/// Reads the header line. Needs `TimeInMs` and `MsBetweenPresents`.
+/// Reads the header line. Needs `TimeInMs` or `TimeInQPC`, and `MsBetweenPresents`.
 pub fn parse_header(line: &str) -> Option<ColumnMap> {
     let line = line.trim_start_matches('\u{feff}').trim_end();
     let find = |name: &str| line.split(',').position(|c| c.trim() == name);
+    let (time, time_qpc) = match find("TimeInMs") {
+        Some(i) => (i, false),
+        None => (find("TimeInQPC")?, true),
+    };
     Some(ColumnMap {
-        time: find("TimeInMs")?,
+        time,
+        time_qpc,
         between_presents: find("MsBetweenPresents")?,
         between_display: find("MsBetweenDisplayChange"),
         gpu_busy: find("MsGPUBusy"),
@@ -29,10 +36,33 @@ fn num(s: &str) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
-/// One CSV row → a frame on the session clock (`offset_ms` + PresentMon's `TimeInMs`).
-pub fn parse_row(map: &ColumnMap, line: &str, offset_ms: f64) -> Option<FrameRec> {
+/// Places PresentMon's timestamps on the session clock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Clock {
+    /// Session time when PresentMon was started; `TimeInMs` counts from (about) then.
+    pub spawn_ms: f64,
+    /// Performance-counter ticks at session time 0, and ticks per millisecond; places
+    /// `TimeInQPC` stamps exactly.
+    pub qpc: Option<(u64, f64)>,
+}
+
+impl Clock {
+    pub fn since_spawn(spawn_ms: f64) -> Clock {
+        Clock { spawn_ms, qpc: None }
+    }
+}
+
+/// One CSV row → a frame on the session clock.
+pub fn parse_row(map: &ColumnMap, line: &str, clock: Clock) -> Option<FrameRec> {
     let cols: Vec<&str> = line.trim_end().split(',').collect();
-    let t = num(cols.get(map.time)?)?;
+    let t = if map.time_qpc {
+        let ticks: u64 = cols.get(map.time)?.trim().parse().ok()?;
+        let (start, per_ms) = clock.qpc?;
+        // Integer subtraction first: tick counts are too large for exact f64 differences.
+        (ticks.checked_sub(start)? as f64) / per_ms
+    } else {
+        clock.spawn_ms + num(cols.get(map.time)?)?
+    };
     let frame = num(cols.get(map.between_presents)?)?;
     if frame <= 0.0 || t < 0.0 {
         return None;
@@ -43,14 +73,14 @@ pub fn parse_row(map: &ColumnMap, line: &str, offset_ms: f64) -> Option<FrameRec
         .and_then(|i| cols.get(i))
         .map(|s| s.trim() != "NA")
         .unwrap_or(true);
-    Some(FrameRec { t_ms: offset_ms + t, frame_ms: frame as f32, gpu_busy_ms, displayed })
+    Some(FrameRec { t_ms: t, frame_ms: frame as f32, gpu_busy_ms, displayed })
 }
 
 /// PresentMon 2.6.1 console flags: one process, CSV on stdout, exit with the game.
 pub fn presentmon_args(pid: u32) -> Vec<String> {
     [
         "--process_id", &pid.to_string(), "--output_stdout", "--terminate_on_proc_exit", "--no_console_stats",
-        "--stop_existing_session", "--session_name", "WhoLagged",
+        "--stop_existing_session", "--session_name", "WhoLagged", "--qpc_time",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -79,8 +109,8 @@ pub struct PresentMonSource {
 }
 
 impl PresentMonSource {
-    /// `offset_ms`: session-clock time at spawn; PresentMon's `TimeInMs` counts from its own start.
-    pub fn spawn(mut cmd: std::process::Command, offset_ms: f64) -> std::io::Result<Self> {
+    /// `clock` places PresentMon's timestamps on the session clock.
+    pub fn spawn(mut cmd: std::process::Command, clock: Clock) -> std::io::Result<Self> {
         use std::io::BufRead;
         use std::process::Stdio;
         let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
@@ -96,7 +126,7 @@ impl PresentMonSource {
                 match &map {
                     None => map = parse_header(&line),
                     Some(m) => {
-                        if let Some(f) = parse_row(m, &line, offset_ms) {
+                        if let Some(f) = parse_row(m, &line, clock) {
                             batch.push(f);
                         }
                     }
@@ -169,6 +199,10 @@ impl crate::FrameSource for PresentMonSource {
     /// stop it by name (`win::etw::stop_session`).
     fn stop(&mut self) {
         self.stop_graceful(STOP_GRACE);
+    }
+
+    fn kill(&mut self) {
+        self.stop_graceful(std::time::Duration::ZERO);
     }
 }
 

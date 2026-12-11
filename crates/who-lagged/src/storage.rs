@@ -61,6 +61,11 @@ impl Paths {
     }
 }
 
+/// Removes a session folder whose recording could not start.
+pub fn abandon_session_dir(dir: &Path) {
+    let _ = fs::remove_dir_all(dir);
+}
+
 /// What the history page needs, cached per session so the index never re-analyzes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SummaryCache {

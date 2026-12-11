@@ -89,7 +89,7 @@ pub fn key(k: Key) -> &'static str {
         TrayAbout => "About Who Lagged?",
         TrayQuit => "Quit",
         AlreadyRunning => "Who Lagged? is already running. Look for its icon next to the clock.",
-        AnalyzingToast => "Game closed. Preparing your report…",
+        AutostartFailed => "Windows didn't accept the change to \"Start with Windows\", so it was left as it was.",
         NoReportYet => "No reports yet. Play a game and the report opens when you close it.",
         AboutText => "Who Lagged? finds out what made your game lag.\nFree and open source (MIT). Nothing is uploaded: reports stay on this PC.",
     }

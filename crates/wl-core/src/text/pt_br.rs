@@ -89,7 +89,7 @@ pub fn key(k: Key) -> &'static str {
         TrayAbout => "Sobre o Who Lagged?",
         TrayQuit => "Sair",
         AlreadyRunning => "O Who Lagged? já está aberto. Procure o ícone perto do relógio.",
-        AnalyzingToast => "O jogo fechou. Preparando seu relatório…",
+        AutostartFailed => "O Windows não aceitou a mudança em \"Iniciar com o Windows\", então nada foi alterado.",
         NoReportYet => "Ainda não há relatórios. Jogue e o relatório abre quando você fechar o jogo.",
         AboutText => "O Who Lagged? descobre o que fez seu jogo travar.\nGratuito e de código aberto (MIT). Nada é enviado: os relatórios ficam neste PC.",
     }

@@ -77,3 +77,15 @@ pub fn windows_dir(file: &str) -> std::path::PathBuf {
     let dir = if n > 0 && n < buf.len() { String::from_utf16_lossy(&buf[..n]) } else { "C:\\Windows".into() };
     std::path::Path::new(&dir).join(file)
 }
+
+/// The performance counter now (ticks) and its ticks per millisecond: the clock PresentMon's
+/// `--qpc_time` stamps frames with.
+pub fn qpc_now() -> (u64, f64) {
+    use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    let (mut t, mut f) = (0i64, 0i64);
+    unsafe {
+        QueryPerformanceCounter(&mut t);
+        QueryPerformanceFrequency(&mut f);
+    }
+    (t.max(0) as u64, (f.max(1) as f64) / 1000.0)
+}

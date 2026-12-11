@@ -49,6 +49,20 @@ struct SpiEntry {
     other_transfer_count: i64,
 }
 
+// The layout above must match Windows' x64 SYSTEM_PROCESS_INFORMATION (offsets as in the phnt headers).
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(size_of::<SpiEntry>() == 0x100);
+    assert!(offset_of!(SpiEntry, user_time) == 0x28);
+    assert!(offset_of!(SpiEntry, kernel_time) == 0x30);
+    assert!(offset_of!(SpiEntry, image_name_len) == 0x38);
+    assert!(offset_of!(SpiEntry, image_name_buf) == 0x40);
+    assert!(offset_of!(SpiEntry, unique_process_id) == 0x50);
+    assert!(offset_of!(SpiEntry, read_transfer_count) == 0xE8);
+    assert!(offset_of!(SpiEntry, write_transfer_count) == 0xF0);
+};
+
 pub struct NtProcessSource {
     buf: Vec<u64>,
     prev: Vec<ProcCounters>,
@@ -122,6 +136,11 @@ impl ProcessSource for NtProcessSource {
         self.prev = cur;
         self.prev_t = Some(t_ms);
         ProcSnapshot { t_ms, top }
+    }
+
+    fn restart(&mut self, t_ms: f64) {
+        self.prev = self.read();
+        self.prev_t = Some(t_ms);
     }
 
     /// Uses the process names from the last `snapshot`.
