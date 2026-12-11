@@ -45,7 +45,7 @@ pub fn key(k: Key) -> &'static str {
         ChartGpuClock => "GPU clock (MHz)",
         ChartGpuUtil => "GPU usage (%)",
         ChartVram => "Video memory used (MB)",
-        ChartCpu => "CPU usage (%) — total and busiest core",
+        ChartCpu => "Busiest CPU core (%)",
         ChartRam => "Free RAM (MB)",
         ChartDisk => "Game drive busy (%)",
         SpecCpu => "CPU",
