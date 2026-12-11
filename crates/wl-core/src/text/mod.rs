@@ -49,7 +49,7 @@ keys!(
     SpecGpu, SpecDriver, SpecWindows, SpecDisplay, SpecPowerPlan, SpecGameDrive, DriveSsd, DriveHdd, DriveUnknown,
     HistoryEmpty, ColGame, ColDate, ColResult, Confidence, Legend, CrashGame, CrashDriver, CrashPc, CrashHardware,
     CrashCauseLabel, CrashNoCause, PerformanceHeading, ShortSession, TrayIdle, TrayPause, TrayResume, TrayOpenLast,
-    TrayHistory, TrayStartWithWindows, TrayOpenReportOnExit, TrayLanguage, TrayLangAuto, TrayNeverTrack, TrayOpenFolder,
+    TrayHistory, TrayStartWithWindows, TrayOpenReportOnExit, TrayLanguage, TrayLangAuto, TrayNeverTrack, TrayRecordApp, TrayNoApps, TrayOpenFolder,
     TrayAbout, TrayQuit, AlreadyRunning, AnalyzingToast, NoReportYet, AboutText,
 );
 

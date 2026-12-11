@@ -8,6 +8,7 @@ For Lucas's PC (RTX 5070-class, 16 threads). Unzip `WhoLagged-<version>-win64.zi
    - [ ] **Second copy.** Double-click `who-lagged.exe` again. A box says it's already running, and there is still only one icon.
    - [ ] **Explorer restart.** In Task Manager, right-click Windows Explorer → Restart. The icon comes back within a few seconds.
 3. [ ] **Detection.** Start Overwatch and wait at the main menu. Within about 15 s the icon turns green, and hovering shows "Recording Overwatch: mm:ss". Alt-tab to the desktop for 30 s, then back. It stays green the whole time.
+3b. [ ] **Pick an app.** Right-click the icon → Record an open app. Only real app windows are listed, each with its icon (no background processes). Pick Overwatch: the icon turns green at once. Picking another app switches the recording to it.
 4. [ ] **Pause.** Right-click the icon and choose Pause recording. The icon turns yellow. After 30 s, choose Resume recording. In the report, that range is greyed out on the timeline.
 5. [ ] **Normal exit.** Quit Overwatch normally. The report opens in your browser within about 10 s, with no crash section. Then in an admin terminal, `logman query -ets` does not list `WhoLagged`.
 6. [ ] **Killed game.** Start a game, play for 2 min, then end it in Task Manager. The report still opens, and `logman query -ets` again does not list `WhoLagged`.

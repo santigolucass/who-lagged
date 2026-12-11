@@ -1,9 +1,9 @@
 //! The running app: one hidden window, one 1-second timer, a tray icon.
-use super::probe::{exited, file_description, foreground_window_info};
+use super::probe::{exited, file_description, foreground_window_info, small_icon_bitmap, top_windows};
 use super::tray::{IconColor, Tray, WM_TRAY};
 use super::wide;
 use crate::autostart::set_autostart;
-use crate::detect::{display_name, GameWatcher, WindowInfo};
+use crate::detect::{app_list, display_name, AppEntry, GameWatcher, WindowInfo};
 use crate::recorder::{RecState, Recorder, Sources};
 use crate::settings::Settings;
 use crate::storage::{finalize_session, recover_dirs, unfinished_dirs, Paths, SESSION_FILE};
@@ -46,6 +46,8 @@ const ID_NEVER_TRACK: usize = 108;
 const ID_FOLDER: usize = 109;
 const ID_ABOUT: usize = 110;
 const ID_QUIT: usize = 111;
+/// "Record an open app" entries are ID_APP_BASE + their index in `App::apps`.
+const ID_APP_BASE: usize = 1000;
 
 /// Used when PresentMon.exe is missing: the session records telemetry only.
 struct NoFrames(Option<String>);
@@ -65,6 +67,7 @@ struct Active {
     exe: String,
     name: String,
     game: ProcHandle,
+    pid: u32,
     started: Instant,
     started_unix_ms: i64,
 }
@@ -83,6 +86,8 @@ struct App {
     done_tx: Sender<PathBuf>,
     done_rx: Receiver<PathBuf>,
     taskbar_created: u32,
+    /// The open apps listed in the last menu shown.
+    apps: Vec<AppEntry>,
 }
 
 thread_local! {
@@ -216,7 +221,7 @@ impl App {
             procs: Box::new(NtProcessSource::new(exclude, self.nvml.clone())),
         };
         let Ok(rec) = Recorder::start(file, &header, sources) else { return };
-        self.active = Some(Active { rec, dir, exe: w.exe, name, game, started, started_unix_ms });
+        self.active = Some(Active { rec, dir, pid: w.pid, exe: w.exe, name, game, started, started_unix_ms });
     }
 
     fn end_session(&mut self, exit_code: Option<i32>) {
@@ -319,9 +324,35 @@ impl App {
                 // Posted, not called: WM_DESTROY must run after this handler releases the app.
                 unsafe { PostMessageW(self.hwnd, WM_CLOSE, 0, 0) };
             }
+            id if id >= ID_APP_BASE => {
+                if let Some(a) = self.apps.get(id - ID_APP_BASE).cloned() {
+                    self.record_app(a);
+                }
+            }
             _ => {}
         }
         self.refresh_tray();
+    }
+
+    /// The player picked an app from the menu: record it now (switching from any current session).
+    fn record_app(&mut self, a: AppEntry) {
+        if self.active.as_ref().is_some_and(|x| x.pid == a.pid) {
+            return;
+        }
+        if self.active.is_some() {
+            self.end_session(None);
+        }
+        self.watcher.reset();
+        self.start_session(WindowInfo {
+            pid: a.pid,
+            exe: a.exe,
+            exe_path: a.exe_path,
+            covers_monitor: false,
+            on_nvidia_graphics: false,
+            gpu_pct: None,
+            title: a.title,
+            file_description: None,
+        });
     }
 
     fn show_menu(&mut self) {
@@ -348,6 +379,39 @@ impl App {
                 item(m, ID_NEVER_TRACK, t(l, Key::TrayNeverTrack), false, true);
                 AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             }
+            // Open apps, like Task Manager's "Apps", each with its icon.
+            self.apps = app_list(&top_windows(), std::process::id());
+            let apps_menu = CreatePopupMenu();
+            let mut bitmaps = Vec::new();
+            if self.apps.is_empty() {
+                item(apps_menu, 0, t(l, Key::TrayNoApps), false, false);
+            }
+            let current = self.active.as_ref().map(|x| x.pid);
+            for (i, a) in self.apps.iter().enumerate() {
+                let label = display_name(&WindowInfo {
+                    pid: a.pid,
+                    exe: a.exe.clone(),
+                    exe_path: a.exe_path.clone(),
+                    covers_monitor: false,
+                    on_nvidia_graphics: false,
+                    gpu_pct: None,
+                    title: a.title.clone(),
+                    file_description: file_description(&a.exe_path),
+                });
+                let id = ID_APP_BASE + i;
+                item(apps_menu, id, &label, current == Some(a.pid), true);
+                if let Some(bmp) = small_icon_bitmap(&a.exe_path) {
+                    let mut mi: MENUITEMINFOW = std::mem::zeroed();
+                    mi.cbSize = std::mem::size_of::<MENUITEMINFOW>() as u32;
+                    mi.fMask = MIIM_BITMAP;
+                    mi.hbmpItem = bmp;
+                    SetMenuItemInfoW(apps_menu, id as u32, 0, &mi);
+                    bitmaps.push(bmp);
+                }
+            }
+            let aw = wide(t(l, Key::TrayRecordApp));
+            AppendMenuW(m, MF_POPUP, apps_menu as usize, aw.as_ptr());
+            AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
             item(m, ID_OPEN_LAST, t(l, Key::TrayOpenLast), false, true);
             item(m, ID_HISTORY, t(l, Key::TrayHistory), false, true);
             AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
@@ -371,6 +435,9 @@ impl App {
             let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, self.hwnd, std::ptr::null());
             PostMessageW(self.hwnd, WM_NULL, 0, 0);
             DestroyMenu(m);
+            for b in bitmaps {
+                windows_sys::Win32::Graphics::Gdi::DeleteObject(b as _);
+            }
             if id > 0 {
                 self.command(id as usize);
             }
@@ -487,6 +554,7 @@ pub fn run() {
             done_tx,
             done_rx,
             taskbar_created,
+            apps: Vec::new(),
         };
         APP.with(|c| *c.borrow_mut() = Some(app));
         APP.with(|c| {

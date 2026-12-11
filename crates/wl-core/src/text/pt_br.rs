@@ -83,6 +83,8 @@ pub fn key(k: Key) -> &'static str {
         TrayLanguage => "Idioma",
         TrayLangAuto => "Igual ao Windows",
         TrayNeverTrack => "Não acompanhar este jogo",
+        TrayRecordApp => "Gravar um app aberto",
+        TrayNoApps => "Nenhum app aberto",
         TrayOpenFolder => "Abrir pasta de dados",
         TrayAbout => "Sobre o Who Lagged?",
         TrayQuit => "Sair",

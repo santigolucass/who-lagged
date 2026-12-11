@@ -98,3 +98,50 @@ impl GameWatcher {
         self.reported = false;
     }
 }
+
+/// A top-level window, as the OS probe lists them for the "Record an app" menu.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TopWindow {
+    pub pid: u32,
+    /// File name, lowercase.
+    pub exe: String,
+    pub exe_path: String,
+    pub title: String,
+    pub visible: bool,
+    /// WS_EX_TOOLWINDOW: overlays, floating palettes.
+    pub tool_window: bool,
+    /// Has an owner window (dialogs).
+    pub owned: bool,
+    /// Hidden by the shell (suspended store apps, other desktops).
+    pub cloaked: bool,
+}
+
+/// An open app the player can pick to record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppEntry {
+    pub pid: u32,
+    pub exe: String,
+    pub exe_path: String,
+    pub title: String,
+}
+
+/// Windows shell processes that host other apps' windows or are the desktop itself.
+const SHELL_EXES: &[&str] = &[
+    "explorer.exe", "applicationframehost.exe", "textinputhost.exe", "shellexperiencehost.exe",
+    "searchhost.exe", "startmenuexperiencehost.exe", "lockapp.exe", "systemsettings.exe",
+];
+
+/// Task Manager's "Apps": visible, titled, unowned, non-tool, non-cloaked windows; one entry per
+/// process (its first such window), our own process and the shell left out, sorted by title.
+pub fn app_list(windows: &[TopWindow], own_pid: u32) -> Vec<AppEntry> {
+    let mut out: Vec<AppEntry> = Vec::new();
+    for w in windows {
+        let is_app = w.visible && !w.tool_window && !w.owned && !w.cloaked && !w.title.trim().is_empty();
+        if !is_app || w.pid == own_pid || SHELL_EXES.contains(&w.exe.as_str()) || out.iter().any(|a| a.pid == w.pid) {
+            continue;
+        }
+        out.push(AppEntry { pid: w.pid, exe: w.exe.clone(), exe_path: w.exe_path.clone(), title: w.title.trim().to_string() });
+    }
+    out.sort_by_key(|a| a.title.to_lowercase());
+    out
+}

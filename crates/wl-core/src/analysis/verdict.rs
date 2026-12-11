@@ -131,13 +131,13 @@ fn background_gpu(s: &Session) -> Option<Finding> {
         }
         for u in per_name.iter().map(|(name, gpu_pct)| ProcGpu { name, gpu_pct: *gpu_pct }) {
             if u.name.to_ascii_lowercase() == game
-                || super::rules::is_own_process(&u.name)
-                || super::rules::is_system_gpu_process(&u.name)
+                || super::rules::is_own_process(u.name)
+                || super::rules::is_system_gpu_process(u.name)
                 || !u.gpu_pct.is_finite()
             {
                 continue;
             }
-            match acc.iter_mut().find(|a| a.0.eq_ignore_ascii_case(&u.name)) {
+            match acc.iter_mut().find(|a| a.0.eq_ignore_ascii_case(u.name)) {
                 Some(a) => {
                     a.1 += u.gpu_pct;
                     a.2 += 1;
