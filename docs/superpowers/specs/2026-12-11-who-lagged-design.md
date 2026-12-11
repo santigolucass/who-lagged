@@ -1,6 +1,6 @@
 # Who Lagged? — Design
 
-Date: 2026-12-11 · Owner: Lucas · Status: draft for approval
+Date: 2026-12-11 · Owner: Lucas · Status: ready for approval
 
 ## 1. Intent and why
 
@@ -70,6 +70,9 @@ Frame capture: **bundle Intel's open-source PresentMon console application** (Ga
 - Report: easy summary first, **advanced diagnosis available**, **Copy for AI** button (diagnosis + prompt).
 - **NVIDIA only** for v1.
 - **Rust.**
+- **English and Portuguese (pt-BR)** in v1. Language follows the Windows display language (Portuguese → pt-BR, anything else → English) and can be switched in the tray menu. The Copy-for-AI prompt is written in the report's language.
+- **Open source** (MIT licence), public GitHub repo. Creating the repo, CI (GitHub Actions Windows build) and free code signing (SignPath Foundation) happen when Lucas gives the go-ahead for the remote; until then builds are cross-compiled on the Mac.
+- **Test bench:** Lucas's PC with an RTX 5070-class card. Test games: Overwatch (has its own anti-cheat, proves we don't trip it) and Phantom Blade Zero (heavy). Because this PC is strong, the overhead check also runs a constrained pass (game and Who Lagged? limited to 4 cores via affinity, background load from a browser with video) to approximate a low-end PC; a real low-end PC test is welcome before public release.
 
 ## 8. The design
 
@@ -183,7 +186,7 @@ Icon states: idle (grey), recording (green), paused (yellow). Menu: status line 
 
 ### 8.8 Install and distribution
 
-v1: a zip with `who-lagged.exe`, `PresentMon.exe`, licences, README. First run asks for admin once and creates the logon scheduled task. Code signing and a proper installer are deferred; unsigned exe will show a SmartScreen warning (documented in README). Free code signing for open source (e.g. SignPath Foundation) is a later step.
+v1: a zip with `who-lagged.exe`, `PresentMon.exe`, licences (ours MIT, PresentMon's, third-party crates), README in English and Portuguese. First run asks for admin once and creates the logon scheduled task. Released on the public GitHub repo's Releases page. Until signing via SignPath Foundation is approved, the unsigned exe shows a SmartScreen warning (README explains it). A proper installer is deferred.
 
 ### 8.9 Code structure
 
@@ -208,7 +211,7 @@ Build: cross-compile from the Mac with `cargo xwin` to `x86_64-pc-windows-msvc`;
 
 - **Overhead first.** The first implementation step is a spike on Lucas's PC that measures bundled PresentMon's CPU/RAM while a game runs at high FPS. If it alone breaks the §5 budget, a native ETW frame consumer moves into v1 before the rest is built; the budget does not relax.
 - **Laptops with Intel/AMD + NVIDIA graphics are in scope.** Game detection's fullscreen path doesn't need NVML; the "game on the built-in GPU" culprit covers the common case where a game runs on the weak chip.
-- **Every user-facing string lives in one text table** (verdicts, advice, report labels, Copy-for-AI prompt), so translation can be added without touching analysis or report code.
+- **Every user-facing string lives in per-language text tables** (verdicts, advice, report labels, tray menu, Copy-for-AI prompt); analysis code emits culprit IDs and numbers, never text. Tests check that both languages have every key.
 
 ## 10. Left to the builder
 
