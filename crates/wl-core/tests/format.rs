@@ -128,3 +128,18 @@ fn throttle_flag_helpers() {
     assert!(!ThrottleFlags(0x1).thermal());
     assert!(!ThrottleFlags(0x1).power());
 }
+
+#[test]
+fn append_continues_a_closed_file() {
+    use wl_core::model::{CrashKind, Marker, MarkerKind};
+    let mut bytes = write(&[]);
+    let m = Record::Marker(Marker { t_ms: 5.0, kind: MarkerKind::Crash(CrashKind::DriverReset) });
+    {
+        let mut w = SessionWriter::append(&mut bytes);
+        w.write(&m).unwrap();
+        w.flush().unwrap();
+    }
+    let s = read_session(&bytes[..]).unwrap();
+    assert_eq!(s.records.last(), Some(&m));
+    assert!(!s.truncated);
+}

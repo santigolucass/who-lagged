@@ -73,6 +73,23 @@ pub fn key(k: Key) -> &'static str {
         CrashNoCause => "Não vimos nenhum problema de hardware no momento do crash, então o mais provável é que a causa seja o próprio jogo ou os arquivos dele. Atualize o jogo e o driver da NVIDIA, verifique os arquivos do jogo no launcher e use Copiar para IA para investigar mais.",
         PerformanceHeading => "Travadas e quedas de FPS",
         ShortSession => "Curta demais para analisar",
+        TrayIdle => "Who Lagged? está esperando um jogo",
+        TrayPause => "Pausar gravação",
+        TrayResume => "Continuar gravação",
+        TrayOpenLast => "Abrir último relatório",
+        TrayHistory => "Histórico de relatórios",
+        TrayStartWithWindows => "Iniciar com o Windows",
+        TrayOpenReportOnExit => "Abrir o relatório quando o jogo fechar",
+        TrayLanguage => "Idioma",
+        TrayLangAuto => "Igual ao Windows",
+        TrayNeverTrack => "Não acompanhar este jogo",
+        TrayOpenFolder => "Abrir pasta de dados",
+        TrayAbout => "Sobre o Who Lagged?",
+        TrayQuit => "Sair",
+        AlreadyRunning => "O Who Lagged? já está aberto. Procure o ícone perto do relógio.",
+        AnalyzingToast => "O jogo fechou. Preparando seu relatório…",
+        NoReportYet => "Ainda não há relatórios. Jogue e o relatório abre quando você fechar o jogo.",
+        AboutText => "O Who Lagged? descobre o que fez seu jogo travar.\nGratuito e de código aberto (MIT). Nada é enviado: os relatórios ficam neste PC.",
     }
 }
 

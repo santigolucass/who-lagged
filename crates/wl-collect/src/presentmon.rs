@@ -117,6 +117,12 @@ impl PresentMonSource {
     }
 }
 
+impl PresentMonSource {
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+}
+
 impl crate::FrameSource for PresentMonSource {
     fn drain(&mut self, out: &mut Vec<FrameRec>) -> Result<(), crate::CollectError> {
         use std::sync::mpsc::TryRecvError;

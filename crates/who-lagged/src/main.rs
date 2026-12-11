@@ -1,3 +1,4 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(not(windows))]
 fn main() {
     eprintln!("Who Lagged? runs on Windows only.");
@@ -5,4 +6,6 @@ fn main() {
 }
 
 #[cfg(windows)]
-fn main() {}
+fn main() {
+    who_lagged::win::app::run();
+}

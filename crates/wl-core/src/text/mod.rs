@@ -48,7 +48,9 @@ keys!(
     KindCrash, ChartGpuTemp, ChartGpuClock, ChartGpuUtil, ChartVram, ChartCpu, ChartRam, ChartDisk, SpecCpu, SpecRam,
     SpecGpu, SpecDriver, SpecWindows, SpecDisplay, SpecPowerPlan, SpecGameDrive, DriveSsd, DriveHdd, DriveUnknown,
     HistoryEmpty, ColGame, ColDate, ColResult, Confidence, Legend, CrashGame, CrashDriver, CrashPc, CrashHardware,
-    CrashCauseLabel, CrashNoCause, PerformanceHeading, ShortSession,
+    CrashCauseLabel, CrashNoCause, PerformanceHeading, ShortSession, TrayIdle, TrayPause, TrayResume, TrayOpenLast,
+    TrayHistory, TrayStartWithWindows, TrayOpenReportOnExit, TrayLanguage, TrayLangAuto, TrayNeverTrack, TrayOpenFolder,
+    TrayAbout, TrayQuit, AlreadyRunning, AnalyzingToast, NoReportYet, AboutText,
 );
 
 pub struct CulpritText {
@@ -136,6 +138,25 @@ pub fn fmt_clock(ms: f64) -> String {
 
 pub(crate) fn gb(mb: u32) -> f32 {
     mb as f32 / 1024.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayState {
+    Idle,
+    Recording,
+    Paused,
+}
+
+/// Tray tooltip / status line, e.g. "Recording Overwatch: 02:05".
+pub fn tray_status(lang: Lang, state: TrayState, game: &str, secs: u64) -> String {
+    let clock = fmt_clock(secs as f64 * 1000.0);
+    match (lang, state) {
+        (_, TrayState::Idle) => t(lang, Key::TrayIdle).to_string(),
+        (Lang::En, TrayState::Recording) => format!("Recording {game}: {clock}"),
+        (Lang::En, TrayState::Paused) => format!("Paused: {game} ({clock})"),
+        (Lang::PtBr, TrayState::Recording) => format!("Gravando {game}: {clock}"),
+        (Lang::PtBr, TrayState::Paused) => format!("Pausado: {game} ({clock})"),
+    }
 }
 
 /// Headline for a crash of this kind.

@@ -77,3 +77,11 @@ fn durations() {
     assert_eq!(fmt_duration(Lang::En, 245.0), "4m 05s");
     assert_eq!(fmt_duration(Lang::PtBr, 45.4), "45s");
 }
+
+#[test]
+fn tray_status_formats_minutes() {
+    use wl_core::text::{tray_status, TrayState};
+    assert_eq!(tray_status(Lang::En, TrayState::Recording, "Overwatch", 125), "Recording Overwatch: 02:05");
+    assert_eq!(tray_status(Lang::PtBr, TrayState::Paused, "Overwatch", 3725), "Pausado: Overwatch (1:02:05)");
+    assert_eq!(tray_status(Lang::En, TrayState::Idle, "", 0), t(Lang::En, Key::TrayIdle));
+}

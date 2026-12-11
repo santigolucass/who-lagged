@@ -3,3 +3,6 @@ pub mod recorder;
 pub mod detect;
 pub mod settings;
 pub mod storage;
+pub mod autostart;
+#[cfg(windows)]
+pub mod win;

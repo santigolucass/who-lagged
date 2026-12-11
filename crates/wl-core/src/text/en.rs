@@ -73,6 +73,23 @@ pub fn key(k: Key) -> &'static str {
         CrashNoCause => "We didn't see a hardware problem at the moment of the crash, so the game itself or its files are the most likely cause. Update the game and the NVIDIA driver, verify the game files in your launcher, and use Copy for AI to dig deeper.",
         PerformanceHeading => "Stutters and FPS drops",
         ShortSession => "Too short to analyze",
+        TrayIdle => "Who Lagged? is waiting for a game",
+        TrayPause => "Pause recording",
+        TrayResume => "Resume recording",
+        TrayOpenLast => "Open last report",
+        TrayHistory => "Report history",
+        TrayStartWithWindows => "Start with Windows",
+        TrayOpenReportOnExit => "Open the report when the game closes",
+        TrayLanguage => "Language",
+        TrayLangAuto => "Same as Windows",
+        TrayNeverTrack => "Don't track this game",
+        TrayOpenFolder => "Open data folder",
+        TrayAbout => "About Who Lagged?",
+        TrayQuit => "Quit",
+        AlreadyRunning => "Who Lagged? is already running. Look for its icon next to the clock.",
+        AnalyzingToast => "Game closed. Preparing your report…",
+        NoReportYet => "No reports yet. Play a game and the report opens when you close it.",
+        AboutText => "Who Lagged? finds out what made your game lag.\nFree and open source (MIT). Nothing is uploaded: reports stay on this PC.",
     }
 }
 

@@ -47,6 +47,11 @@ impl<W: Write> SessionWriter<W> {
         Ok(s)
     }
 
+    /// Continues a complete session file (opened for append): writes records only, no header.
+    pub fn append(w: W) -> Self {
+        SessionWriter { out: BufWriter::with_capacity(4 * 1024, w) }
+    }
+
     pub fn write(&mut self, rec: &Record) -> io::Result<()> {
         self.write_frame(rec)
     }
