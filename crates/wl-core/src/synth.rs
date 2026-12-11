@@ -76,14 +76,7 @@ pub fn default_header(game: &str) -> SessionHeader {
     }
 }
 
-pub fn record_time(r: &Record) -> f64 {
-    match r {
-        Record::Frame(f) => f.t_ms,
-        Record::Sample(s) => s.t_ms,
-        Record::Procs(p) => p.t_ms,
-        Record::Marker(m) => m.t_ms,
-    }
-}
+pub use crate::model::record_time;
 
 impl SessionBuilder {
     pub fn new(game: &str, duration_s: f64, fps: f64) -> Self {
