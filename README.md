@@ -7,9 +7,10 @@ crashes, and what to try.
 
 [Leia em português](README.pt-BR.md)
 
-> "Another app competing with the game (high confidence): python.exe kept about 11.6 GB of your
-> video memory in use while you played."
-> — from a real report: an AI tool left a model loaded on the GPU and Overwatch stuttered.
+> **Likely cause: Another app competing with the game** (high confidence).
+> python.exe used about 31% of your GPU while you played.
+
+From a real report: an AI tool was quietly generating in the background while Overwatch stuttered.
 
 ## What it catches
 

@@ -7,9 +7,10 @@ de FPS ou crashes, e o que tentar.
 
 [Read in English](README.md)
 
-> "Outro app disputando com o jogo (confiança alta): python.exe ocupou cerca de 11,6 GB da sua memória
-> de vídeo enquanto você jogava."
-> — de um relatório real: uma ferramenta de IA deixou um modelo carregado na placa e o Overwatch travava.
+> **Causa provável: Outro app disputando com o jogo** (confiança alta).
+> python.exe usou cerca de 31% da sua placa de vídeo enquanto você jogava.
+
+De um relatório real: uma ferramenta de IA estava gerando em segundo plano enquanto o Overwatch travava.
 
 ## O que ele detecta
 

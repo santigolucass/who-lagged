@@ -139,6 +139,12 @@ impl ProcessSource for NtProcessSource {
     }
 
     fn restart(&mut self, t_ms: f64) {
+        // NVML reports per-app GPU use since the last call: skip what happened during the pause.
+        if let Some(g) = &self.gpu {
+            if let Ok(mut g) = g.lock() {
+                g.process_gpu_pct();
+            }
+        }
         self.prev = self.read();
         self.prev_t = Some(t_ms);
     }

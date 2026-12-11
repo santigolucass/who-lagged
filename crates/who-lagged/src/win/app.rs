@@ -524,8 +524,11 @@ pub fn run() {
     unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
     if first_run {
         settings = Settings::default();
+        // As for the menu toggle: only claim "Start with Windows" if Windows took it.
+        if set_autostart(settings.start_with_windows).is_err() {
+            settings.start_with_windows = false;
+        }
         let _ = settings.save(&paths.settings());
-        let _ = set_autostart(settings.start_with_windows);
     }
 
     // Sessions cut short by a crash or kill get their report now, off the UI thread.
