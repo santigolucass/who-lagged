@@ -28,6 +28,16 @@ pub struct Verdict {
     /// None when there is no verdict or the verdict is `Unknown`.
     pub confidence: Option<Confidence>,
     pub ranked: Vec<RankedCulprit>,
+    /// The most serious crash in the session and its likely cause.
+    pub crash: Option<CrashVerdict>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CrashVerdict {
+    pub kind: CrashKind,
+    pub t_ms: f64,
+    pub culprit: Culprit,
+    pub score: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,7 +75,7 @@ pub fn session_findings(s: &Session) -> Vec<Finding> {
             }
         }
     }
-    if let Some(c) = exit_code.filter(|c| *c != 0) {
+    if let Some(c) = exit_code.filter(|c| super::is_crash_exit_code(*c)) {
         if !crash_marker {
             push(Finding::GameCrashed { exception_code: Some(c as u32) });
         }
@@ -116,14 +126,14 @@ pub fn build_verdict(events: &[Event], findings: &[Finding], th: &Thresholds) ->
 
     if findings.contains(&Finding::OnIntegratedGpu) {
         ranked.insert(0, RankedCulprit { culprit: Culprit::OnIntegratedGpu, lost_ms: total_raw, events: total_events });
-        return Verdict { top: Some(Culprit::OnIntegratedGpu), confidence: Some(Confidence::High), ranked };
+        return Verdict { top: Some(Culprit::OnIntegratedGpu), confidence: Some(Confidence::High), ranked, crash: None };
     }
     if acc.is_empty() || total_raw <= 0.0 {
-        return Verdict { top: None, confidence: None, ranked };
+        return Verdict { top: None, confidence: None, ranked, crash: None };
     }
     let best = acc.iter().find(|a| a.0 != Culprit::Unknown && a.2 / total_raw >= 0.25);
     match best {
-        None => Verdict { top: Some(Culprit::Unknown), confidence: None, ranked },
+        None => Verdict { top: Some(Culprit::Unknown), confidence: None, ranked, crash: None },
         Some(a) => {
             let share = a.2 / total_raw;
             let mean = a.4 / a.3 as f32;
@@ -134,7 +144,7 @@ pub fn build_verdict(events: &[Event], findings: &[Finding], th: &Thresholds) ->
             } else {
                 Confidence::Low
             };
-            Verdict { top: Some(a.0), confidence: Some(conf), ranked }
+            Verdict { top: Some(a.0), confidence: Some(conf), ranked, crash: None }
         }
     }
 }

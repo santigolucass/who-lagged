@@ -84,9 +84,14 @@ pub fn ai_text(h: &SessionHeader, a: &Analysis, lang: Lang) -> String {
     );
 
     let _ = writeln!(head, "## Verdict");
+    if let Some(c) = &a.verdict.crash {
+        let cause = if c.culprit == Culprit::Unknown { t(lang, Key::CrashNoCause).to_string() } else { format!("{}: {}", t(lang, Key::CrashCauseLabel), culprit_text(lang, c.culprit).title) };
+        let _ = writeln!(head, "- **{}** ({}). {cause}", t(lang, wl_core::text::crash_key(&c.kind)), fmt_clock(c.t_ms));
+    }
     match a.verdict.top {
         None => {
-            let _ = writeln!(head, "- {}", t(lang, Key::NoProblems));
+            let k = if a.verdict.crash.is_some() { Key::NoProblemsDetail } else { Key::NoProblems };
+            let _ = writeln!(head, "- {}", t(lang, k));
         }
         Some(top) => {
             let ct = culprit_text(lang, top);

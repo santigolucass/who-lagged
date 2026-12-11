@@ -55,6 +55,7 @@ pub fn default_header(game: &str) -> SessionHeader {
         app_version: "0.1.0".into(),
         game: GameInfo { exe: format!("{}.exe", game.replace(' ', "")), display_name: game.into() },
         started_at_unix_ms: 1_797_000_000_000,
+        utc_offset_min: 0,
         specs: SystemSpecs {
             cpu_model: "AMD Ryzen 7 7700".into(),
             logical_cores: 16,

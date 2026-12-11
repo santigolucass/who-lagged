@@ -7,6 +7,7 @@ pub fn header() -> SessionHeader {
         app_version: "0.1.0".into(),
         game: GameInfo { exe: "Overwatch.exe".into(), display_name: "Overwatch".into() },
         started_at_unix_ms: 1_797_000_000_000,
+        utc_offset_min: 0,
         specs: SystemSpecs {
             cpu_model: "Test CPU".into(),
             logical_cores: 16,

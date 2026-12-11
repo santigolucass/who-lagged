@@ -17,6 +17,13 @@ pub struct Baseline {
     pub cpu_perf: f32,
     pub hard_faults: f32,
     pub cpu_total: f32,
+    /// Share of normal samples (0–1) in which each culprit's condition already held.
+    pub thermal_frac: f32,
+    pub power_frac: f32,
+    pub vram_full_frac: f32,
+    pub ram_low_frac: f32,
+    pub disk_busy_frac: f32,
+    pub cpu_busy_frac: f32,
 }
 
 fn med(mut v: Vec<f32>) -> f32 {
@@ -26,6 +33,14 @@ fn med(mut v: Vec<f32>) -> f32 {
     }
     v.sort_by(|a, b| a.total_cmp(b));
     v[v.len() / 2]
+}
+
+fn frac<T>(v: &[T], f: impl Fn(&T) -> bool) -> f32 {
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().filter(|x| f(x)).count() as f32 / v.len() as f32
+    }
 }
 
 pub fn baseline(s: &Session, r: &Ranges) -> Baseline {
@@ -38,7 +53,19 @@ pub fn baseline(s: &Session, r: &Ranges) -> Baseline {
         })
         .collect();
     let gpus: Vec<_> = samples.iter().filter_map(|s| s.gpu.as_ref()).collect();
+    let specs = &s.header.specs;
+    let vram_total = specs.gpu.as_ref().map(|g| g.vram_total_mb).unwrap_or(0) as f32;
+    let ram_total = specs.ram_total_mb as f32;
     Baseline {
+        thermal_frac: frac(&gpus, |g| g.throttle.thermal()),
+        power_frac: frac(&gpus, |g| g.throttle.power() || (g.power_limit_w > 0.0 && g.power_w >= g.power_limit_w * 0.98)),
+        vram_full_frac: frac(&gpus, |g| vram_total > 0.0 && g.vram_used_mb as f32 >= vram_total * 0.95),
+        ram_low_frac: frac(&samples, |x| {
+            (ram_total > 0.0 && (x.ram_avail_mb as f32) < ram_total * 0.10)
+                || (x.commit_limit_mb > 0 && x.commit_used_mb as f32 >= x.commit_limit_mb as f32 * 0.95)
+        }),
+        disk_busy_frac: frac(&samples, |x| x.disk_active_pct >= 90.0 || x.disk_queue >= 2.0),
+        cpu_busy_frac: frac(&samples, |x| x.cpu_max_core_pct >= 95.0 || x.cpu_total_pct >= 90.0),
         gpu_util: med(gpus.iter().map(|g| g.util_pct as f32).collect()),
         gpu_temp: med(gpus.iter().map(|g| g.temp_c as f32).collect()),
         gpu_core_mhz: med(gpus.iter().map(|g| g.core_mhz as f32).collect()),
@@ -57,18 +84,46 @@ pub struct TelemetryWindow<'a> {
     pub markers: Vec<&'a Marker>,
 }
 
-pub fn window_for<'a>(s: &'a Session, ev: &Event, th: &Thresholds) -> TelemetryWindow<'a> {
+/// Samples, process snapshots and markers pulled out of a session once, sorted by time,
+/// so each event's window is a binary search instead of a scan of every record.
+pub struct TelemetryIndex<'a> {
+    samples: Vec<&'a Sample>,
+    procs: Vec<&'a ProcSnapshot>,
+    markers: Vec<&'a Marker>,
+}
+
+impl<'a> TelemetryIndex<'a> {
+    pub fn new(s: &'a Session) -> Self {
+        let mut idx = TelemetryIndex { samples: vec![], procs: vec![], markers: vec![] };
+        for r in &s.records {
+            match r {
+                Record::Sample(x) => idx.samples.push(x),
+                Record::Procs(p) => idx.procs.push(p),
+                Record::Marker(m) => idx.markers.push(m),
+                Record::Frame(_) => {}
+            }
+        }
+        idx.samples.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
+        idx.procs.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
+        idx.markers.sort_by(|a, b| a.t_ms.total_cmp(&b.t_ms));
+        idx
+    }
+}
+
+fn range<'a, T>(v: &[&'a T], t: impl Fn(&T) -> f64, a: f64, b: f64) -> Vec<&'a T> {
+    let lo = v.partition_point(|x| t(x) < a);
+    let hi = v.partition_point(|x| t(x) <= b);
+    v[lo..hi.max(lo)].to_vec()
+}
+
+pub fn window_for<'a>(idx: &TelemetryIndex<'a>, ev: &Event, th: &Thresholds) -> TelemetryWindow<'a> {
     let (a, b) = (ev.start_ms - th.event_window_before_s * 1000.0, ev.end_ms + th.event_window_after_s * 1000.0);
     let (pa, pb) = (ev.start_ms - 5000.0, ev.end_ms + 5000.0);
-    let mut w = TelemetryWindow { samples: vec![], procs: vec![], procs_before: None, markers: vec![] };
-    for r in &s.records {
-        match r {
-            Record::Sample(x) if x.t_ms >= a && x.t_ms <= b => w.samples.push(x),
-            Record::Procs(p) if p.t_ms >= pa && p.t_ms <= pb => w.procs.push(p),
-            Record::Procs(p) if p.t_ms < pa => w.procs_before = Some(p),
-            Record::Marker(m) if m.t_ms >= a && m.t_ms <= b => w.markers.push(m),
-            _ => {}
-        }
+    let before = idx.procs.partition_point(|p| p.t_ms < pa);
+    TelemetryWindow {
+        samples: range(&idx.samples, |x| x.t_ms, a, b),
+        procs: range(&idx.procs, |x| x.t_ms, pa, pb),
+        procs_before: before.checked_sub(1).map(|i| idx.procs[i]),
+        markers: range(&idx.markers, |x| x.t_ms, a, b),
     }
-    w
 }

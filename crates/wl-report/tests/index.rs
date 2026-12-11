@@ -4,7 +4,7 @@ use wl_core::text::{t, Key, Lang};
 use wl_report::{render_index, IndexEntry};
 
 fn e(dir: &str, game: &str, t: i64) -> IndexEntry {
-    IndexEntry { dir_name: dir.into(), game: game.into(), started_at_unix_ms: t, duration_s: 600.0, avg_fps: 60.0, top: Some(Culprit::GpuThermal), confidence: Some(Confidence::High) }
+    IndexEntry { dir_name: dir.into(), game: game.into(), started_at_unix_ms: t, duration_s: 600.0, avg_fps: 60.0, top: Some(Culprit::GpuThermal), confidence: Some(Confidence::High), crash: None, insufficient: false }
 }
 
 #[test]

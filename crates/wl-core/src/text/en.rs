@@ -10,7 +10,7 @@ pub fn key(k: Key) -> &'static str {
         ConfMedium => "medium confidence",
         ConfLow => "low confidence",
         NoProblems => "No problems found",
-        NoProblemsDetail => "The game ran smoothly: no stutters, FPS drops or crashes were detected.",
+        NoProblemsDetail => "The game ran smoothly: no stutters or FPS drops were detected.",
         NotEnoughData => "Not enough data: the session was too short or no frames were recorded.",
         GpuDataUnavailable => "GPU data unavailable (no supported NVIDIA graphics card was found).",
         AvgFps => "avg FPS",
@@ -65,6 +65,14 @@ pub fn key(k: Key) -> &'static str {
         ColResult => "Result",
         Confidence => "Confidence",
         Legend => "Red marks: stutters. Orange: FPS drops. Black: crashes. Grey: paused.",
+        CrashGame => "The game crashed",
+        CrashDriver => "The graphics driver crashed",
+        CrashPc => "Your PC crashed or restarted",
+        CrashHardware => "Windows reported a hardware error",
+        CrashCauseLabel => "Likely cause of the crash",
+        CrashNoCause => "We didn't see a hardware problem at the moment of the crash, so the game itself or its files are the most likely cause. Update the game and the NVIDIA driver, verify the game files in your launcher, and use Copy for AI to dig deeper.",
+        PerformanceHeading => "Stutters and FPS drops",
+        ShortSession => "Too short to analyze",
     }
 }
 

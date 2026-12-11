@@ -10,7 +10,7 @@ pub fn key(k: Key) -> &'static str {
         ConfMedium => "confiança média",
         ConfLow => "confiança baixa",
         NoProblems => "Nenhum problema encontrado",
-        NoProblemsDetail => "O jogo rodou liso: nenhum travamento, queda de FPS ou crash foi detectado.",
+        NoProblemsDetail => "O jogo rodou liso: nenhuma travada ou queda de FPS foi detectada.",
         NotEnoughData => "Dados insuficientes: a sessão foi curta demais ou nenhum quadro foi gravado.",
         GpuDataUnavailable => "Dados da GPU indisponíveis (nenhuma placa NVIDIA compatível foi encontrada).",
         AvgFps => "FPS médio",
@@ -65,6 +65,14 @@ pub fn key(k: Key) -> &'static str {
         ColResult => "Resultado",
         Confidence => "Confiança",
         Legend => "Marcas vermelhas: travadas. Laranja: quedas de FPS. Preto: crashes. Cinza: pausado.",
+        CrashGame => "O jogo travou e fechou",
+        CrashDriver => "O driver de vídeo travou",
+        CrashPc => "Seu PC travou ou reiniciou",
+        CrashHardware => "O Windows registrou um erro de hardware",
+        CrashCauseLabel => "Causa provável do crash",
+        CrashNoCause => "Não vimos nenhum problema de hardware no momento do crash, então o mais provável é que a causa seja o próprio jogo ou os arquivos dele. Atualize o jogo e o driver da NVIDIA, verifique os arquivos do jogo no launcher e use Copiar para IA para investigar mais.",
+        PerformanceHeading => "Travadas e quedas de FPS",
+        ShortSession => "Curta demais para analisar",
     }
 }
 

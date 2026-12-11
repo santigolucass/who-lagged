@@ -9,7 +9,16 @@ pub struct SessionHeader {
     pub app_version: String,
     pub game: GameInfo,
     pub started_at_unix_ms: i64,
+    /// Player's UTC offset in minutes at session start (e.g. -180 for Brasília).
+    pub utc_offset_min: i16,
     pub specs: SystemSpecs,
+}
+
+impl SessionHeader {
+    /// Session start in the player's local time, as "unix ms" for display.
+    pub fn local_start_ms(&self) -> i64 {
+        self.started_at_unix_ms + self.utc_offset_min as i64 * 60_000
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

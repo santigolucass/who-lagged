@@ -54,7 +54,9 @@ fn timeline_buckets(s: &Session, a: &Analysis) -> (Vec<f64>, f64, f64, f64) {
     let mut sorted = fps.clone();
     sorted.sort_by(|x, y| x.total_cmp(y));
     let p99 = sorted[((sorted.len() as f64 * 0.99) as usize).min(sorted.len() - 1)];
-    let top = (p99 * 1.15).max(30.0).round();
+    // Scale to the game's normal FPS, not to an uncapped menu.
+    let med = if a.summary.median_frame_ms > 0.0 { 1000.0 / a.summary.median_frame_ms as f64 } else { p99 };
+    let top = (p99.min(med * 2.0) * 1.15).max(30.0).round();
     (fps, top, end, bucket)
 }
 

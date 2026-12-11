@@ -64,6 +64,12 @@ pub struct CulpritScore {
 use super::window::{Baseline, TelemetryWindow};
 use super::{Event, EventKind};
 use crate::model::{CrashKind, DriveKind, MarkerKind, SessionHeader};
+use crate::thresholds::Thresholds;
+
+fn is_own_process(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("who-lagged") || n.starts_with("presentmon")
+}
 
 fn fmax(it: impl Iterator<Item = f32>) -> Option<f32> {
     it.fold(None, |m, v| Some(m.map_or(v, |m: f32| m.max(v))))
@@ -73,7 +79,7 @@ fn fmin(it: impl Iterator<Item = f32>) -> Option<f32> {
 }
 
 /// Scores every culprit for one event. Returns only scores > 0, highest first.
-pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &SessionHeader) -> Vec<CulpritScore> {
+pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &SessionHeader, th: &Thresholds) -> Vec<CulpritScore> {
     let specs = &header.specs;
     let mut out: Vec<CulpritScore> = Vec::new();
     let mut push = |culprit, score: f32, evidence| {
@@ -215,7 +221,7 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
     let mut best: Option<(f32, &crate::model::ProcUsage)> = None;
     for snap in &w.procs {
         for u in &snap.top {
-            if u.name.to_ascii_lowercase() == game {
+            if u.name.to_ascii_lowercase() == game || is_own_process(&u.name) {
                 continue;
             }
             let (bc, bd) = before(&u.name);
@@ -250,6 +256,22 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
         push(Culprit::DriverOrHardware, 0.95, e);
     }
 
+    // A condition that held for most of the session is how this PC normally runs,
+    // so it is weaker evidence for any single hitch.
+    for c in &mut out {
+        let common = match c.culprit {
+            Culprit::GpuThermal => base.thermal_frac,
+            Culprit::GpuPowerLimit => base.power_frac,
+            Culprit::VramFull => base.vram_full_frac,
+            Culprit::RamFull => base.ram_low_frac,
+            Culprit::DiskBottleneck => base.disk_busy_frac,
+            Culprit::CpuBottleneck => base.cpu_busy_frac,
+            _ => 0.0,
+        };
+        if common >= th.common_condition_frac {
+            c.score *= th.common_condition_factor;
+        }
+    }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     out
 }

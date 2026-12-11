@@ -8,7 +8,7 @@ use wl_core::analysis::{Analysis, EventKind};
 use wl_core::format::Session;
 use wl_core::model::{Record, Sample};
 use wl_core::text::{
-    culprit_text, event_kind_text, evidence_text, explained_sentence, finding_text, fmt_clock, fmt_duration,
+    crash_key,     culprit_text, event_kind_text, evidence_text, explained_sentence, finding_text, fmt_clock, fmt_duration,
     self_usage_sentence, t, Key, Lang,
 };
 
@@ -49,6 +49,8 @@ button.copy{font:600 15px var(--display);letter-spacing:.02em;background:var(--i
 button.copy:focus-visible,summary:focus-visible{outline:3px solid var(--tag);outline-offset:2px}
 .copied{color:var(--muted);font-size:14px;margin:6px 0 0}
 .verdict{display:grid;grid-template-columns:auto 1fr;gap:22px;margin:34px 0 8px;align-items:start}
+.marker.crash{background:var(--red);color:#fff;font-size:34px;align-items:center;padding:0}
+h2.big{font:700 clamp(24px,3.6vw,34px)/1.1 var(--display);margin:4px 0 10px}
 .marker{width:92px;height:84px;background:var(--tag);color:var(--tag-ink);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%);display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;font:700 26px/1 var(--display)}
 .label{color:var(--muted);margin:0;font-size:15px}
 h1{font:700 clamp(30px,5.4vw,54px)/1.02 var(--display);font-stretch:condensed;margin:4px 0 10px;letter-spacing:-.01em}
@@ -98,6 +100,25 @@ document.getElementById('copy').addEventListener('click',async function(){
 });
 "#;
 
+/// Evidence line from the matching event that lost the most time.
+fn push_evidence(o: &mut String, a: &Analysis, lang: Lang, pick: impl Fn(&wl_core::analysis::Event) -> bool) {
+    let best = a.events.iter().filter(|e| pick(e)).max_by(|x, y| x.lost_ms.total_cmp(&y.lost_ms));
+    if let Some(e) = best {
+        let ev: Vec<String> = e.culprits.first().map(|c| c.evidence.iter().map(|x| escape(&evidence_text(lang, x))).collect()).unwrap_or_default();
+        if !ev.is_empty() {
+            let _ = write!(o, "<p class=\"why\">{}.</p>", ev.join(" · "));
+        }
+    }
+}
+
+fn push_advice(o: &mut String, lang: Lang, advice: &[&str]) {
+    let _ = write!(o, "<h2>{}</h2><ul class=\"try\">", t(lang, Key::WhatYouCanTry));
+    for adv in advice {
+        let _ = write!(o, "<li>{adv}</li>");
+    }
+    o.push_str("</ul>");
+}
+
 fn samples(s: &Session) -> Vec<&Sample> {
     s.records.iter().filter_map(|r| if let Record::Sample(x) = r { Some(x) } else { None }).collect()
 }
@@ -118,21 +139,46 @@ pub fn render_html(s: &Session, a: &Analysis, lang: Lang) -> String {
         o,
         "<header class=\"top\"><div><p class=\"game\">{}</p><p class=\"meta\">{} · {} {}</p></div><div><button class=\"copy\" id=\"copy\" type=\"button\">{}</button><p class=\"copied\" id=\"copied\" hidden>{}</p></div></header>",
         escape(&h.game.display_name),
-        date_label(h.started_at_unix_ms),
+        date_label(h.local_start_ms()),
         t(lang, Key::Duration),
         fmt_duration(lang, sum.duration_s),
         t(lang, Key::CopyForAi),
         t(lang, Key::Copied)
     );
 
-    // Verdict.
+    // Crash first: it is the most serious thing that can happen in a session.
     let problems: Vec<_> = a.events.iter().filter(|e| e.lost_ms > 0.0).collect();
+    let crashed = a.verdict.crash.is_some();
+    if let Some(c) = &a.verdict.crash {
+        let _ = write!(o, "<section class=\"verdict\"><div class=\"marker crash\">&#x2715;</div><div>");
+        if c.culprit != Culprit::Unknown {
+            let ct = culprit_text(lang, c.culprit);
+            let _ = write!(o, "<p class=\"label\">{}: {}</p><h1>{}</h1><p class=\"lead\">{}</p>", t(lang, Key::CrashCauseLabel), ct.title, t(lang, crash_key(&c.kind)), ct.what);
+            push_evidence(&mut o, a, lang, |e| matches!(e.kind, EventKind::Crash(_)) && e.start_ms == c.t_ms);
+            let _ = write!(o, "<p class=\"why\"><b>{}:</b> {}</p>", t(lang, Key::WhyItMatters), ct.why);
+            push_advice(&mut o, lang, ct.advice);
+        } else {
+            let _ = write!(o, "<h1>{}</h1><p class=\"lead\">{}</p>", t(lang, crash_key(&c.kind)), t(lang, Key::CrashNoCause));
+        }
+        o += "</div></section>";
+    }
+
+    // Performance verdict (an <h2> under a crash headline, otherwise the page's <h1>).
+    let (hx, hx_end) = if crashed { ("<h2 class=\"big\">", "</h2>") } else { ("<h1>", "</h1>") };
+    if crashed {
+        let _ = write!(o, "<h2>{}</h2>", t(lang, Key::PerformanceHeading));
+    }
     match a.verdict.top {
         _ if sum.insufficient => {
-            let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">?</div><div><h1>{}</h1></div></section>", t(lang, Key::NotEnoughData));
+            if !crashed {
+                let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">?</div><div>{hx}{}{hx_end}</div></section>", t(lang, Key::NotEnoughData));
+            }
+        }
+        None if crashed => {
+            let _ = write!(o, "<p class=\"lead\">{}</p>", t(lang, Key::NoProblemsDetail));
         }
         None => {
-            let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">0</div><div><h1>{}</h1><p class=\"lead\">{}</p></div></section>", t(lang, Key::NoProblems), t(lang, Key::NoProblemsDetail));
+            let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">0</div><div>{hx}{}{hx_end}<p class=\"lead\">{}</p></div></section>", t(lang, Key::NoProblems), t(lang, Key::NoProblemsDetail));
         }
         Some(top) => {
             let ct = culprit_text(lang, top);
@@ -140,23 +186,16 @@ pub fn render_html(s: &Session, a: &Analysis, lang: Lang) -> String {
             let total = problems.len() as u32;
             let marker = if top == Culprit::OnIntegratedGpu || top == Culprit::Unknown { "!".to_string() } else { format!("{explained}/{total}") };
             let conf = a.verdict.confidence.map(|c| format!(" <span class=\"conf\">{}</span>", confidence_text(lang, c))).unwrap_or_default();
-            let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">{marker}</div><div><p class=\"label\">{}{conf}</p><h1>{}</h1>", t(lang, Key::VerdictLikely), ct.title);
+            let _ = write!(o, "<section class=\"verdict\"><div class=\"marker\">{marker}</div><div><p class=\"label\">{}{conf}</p>{hx}{}{hx_end}", t(lang, Key::VerdictLikely), ct.title);
             let _ = write!(o, "<p class=\"lead\">{}", ct.what);
             if top != Culprit::Unknown && top != Culprit::OnIntegratedGpu && total > 0 {
                 let _ = write!(o, " {}", explained_sentence(lang, explained, total));
             }
             o += "</p>";
-            if let Some(first) = problems.iter().find(|e| e.culprits.first().is_some_and(|c| c.culprit == top)) {
-                let ev: Vec<String> = first.culprits[0].evidence.iter().map(|x| escape(&evidence_text(lang, x))).collect();
-                if !ev.is_empty() {
-                    let _ = write!(o, "<p class=\"why\">{}.</p>", ev.join(" · "));
-                }
-            }
-            let _ = write!(o, "<p class=\"why\"><b>{}:</b> {}</p><h2>{}</h2><ul class=\"try\">", t(lang, Key::WhyItMatters), ct.why, t(lang, Key::WhatYouCanTry));
-            for adv in ct.advice {
-                let _ = write!(o, "<li>{adv}</li>");
-            }
-            o += "</ul></div></section>";
+            push_evidence(&mut o, a, lang, |e| e.lost_ms > 0.0 && e.culprits.first().is_some_and(|c| c.culprit == top));
+            let _ = write!(o, "<p class=\"why\"><b>{}:</b> {}</p>", t(lang, Key::WhyItMatters), ct.why);
+            push_advice(&mut o, lang, ct.advice);
+            o += "</div></section>";
         }
     }
 
@@ -225,6 +264,7 @@ pub fn render_html(s: &Session, a: &Analysis, lang: Lang) -> String {
     let smp = samples(s);
     let end = sum.duration_s * 1000.0;
     let chart = |o: &mut String, key: Key, pts: Vec<(f64, f32)>, unit: &str| {
+        let pts: Vec<(f64, f32)> = pts.into_iter().filter(|p| p.0 >= 0.0 && p.0 <= end).collect();
         let svg = metric_chart_svg(&pts, 600, 90, end);
         if !svg.is_empty() {
             let vals = pts.iter().map(|p| p.1).filter(|v| v.is_finite());
@@ -292,6 +332,8 @@ pub struct IndexEntry {
     pub avg_fps: f32,
     pub top: Option<Culprit>,
     pub confidence: Option<wl_core::analysis::verdict::Confidence>,
+    pub crash: Option<wl_core::model::CrashKind>,
+    pub insufficient: bool,
 }
 
 /// The history page, newest session first.
@@ -320,6 +362,8 @@ pub fn render_index(entries: &[IndexEntry], lang: Lang) -> String {
         );
         for e in v {
             let result = match e.top {
+                _ if e.crash.is_some() => t(lang, crash_key(e.crash.as_ref().unwrap())).to_string(),
+                _ if e.insufficient => t(lang, Key::ShortSession).to_string(),
                 None => t(lang, Key::NoProblems).to_string(),
                 Some(c) => {
                     let conf = e.confidence.map(|c| format!(" ({})", confidence_text(lang, c))).unwrap_or_default();

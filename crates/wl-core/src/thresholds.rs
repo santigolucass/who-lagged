@@ -19,6 +19,14 @@ pub struct Thresholds {
     pub high_conf_share: f32,
     pub high_conf_score: f32,
     pub medium_conf_share: f32,
+    /// Records later than this (or negative/non-finite) are treated as corrupt and ignored.
+    pub max_session_s: f64,
+    /// 1-s buckets faster than this × median FPS are menus/loading screens and are left out.
+    pub uncapped_ratio: f32,
+    /// A condition true in at least this share of normal samples is "how this PC always runs"…
+    pub common_condition_frac: f32,
+    /// …and its culprit score is multiplied by this.
+    pub common_condition_factor: f32,
 }
 
 impl Default for Thresholds {
@@ -41,6 +49,10 @@ impl Default for Thresholds {
             high_conf_share: 0.60,
             high_conf_score: 0.70,
             medium_conf_share: 0.35,
+            max_session_s: 48.0 * 3600.0,
+            uncapped_ratio: 3.0,
+            common_condition_frac: 0.5,
+            common_condition_factor: 0.5,
         }
     }
 }

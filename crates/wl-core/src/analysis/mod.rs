@@ -3,7 +3,6 @@ pub mod frames;
 pub mod rules;
 pub mod window;
 
-use crate::model::CrashKind;
 use rules::CulpritScore;
 use serde::{Deserialize, Serialize};
 
@@ -40,7 +39,7 @@ pub struct Event {
 pub mod verdict;
 
 use crate::format::Session;
-use crate::model::{MarkerKind, Record};
+use crate::model::{CrashKind, Marker, MarkerKind, Record};
 use crate::thresholds::Thresholds;
 use rules::Culprit;
 use verdict::{Finding, Verdict};
@@ -62,36 +61,85 @@ pub struct Analysis {
     pub baseline: Baseline,
 }
 
+/// Drops records with impossible times (negative, non-finite, or later than `max_session_s`),
+/// e.g. a Unix timestamp written where session time was expected.
+fn sane(s: &Session, th: &Thresholds) -> Option<Session> {
+    let max = th.max_session_s * 1000.0;
+    let ok = |r: &Record| {
+        let t = crate::model::record_time(r);
+        t.is_finite() && (0.0..=max).contains(&t)
+    };
+    if s.records.iter().all(ok) {
+        return None;
+    }
+    Some(Session { header: s.header.clone(), records: s.records.iter().filter(|r| ok(r)).cloned().collect(), truncated: s.truncated })
+}
+
+/// An exit code is a crash only when it is a Windows exception (NTSTATUS error, 0xC0000000 and up);
+/// closing a game from Task Manager gives a small code like 1.
+pub fn is_crash_exit_code(code: i32) -> bool {
+    (code as u32) >= 0xC000_0000
+}
+
+fn crash_severity(k: &CrashKind) -> u8 {
+    match k {
+        CrashKind::PcCrash => 3,
+        CrashKind::DriverReset => 2,
+        CrashKind::HardwareError => 1,
+        CrashKind::GameCrash { .. } => 0,
+    }
+}
+
 pub fn analyze(s: &Session, th: &Thresholds) -> Analysis {
+    let cleaned = sane(s, th);
+    let s = cleaned.as_ref().unwrap_or(s);
+
     let frames = frames::valid_frames(s);
-    let ranges = frames::analysis_ranges(s, &frames, th);
-    let summary = frames::frame_summary(&frames, &ranges, th);
+    let mut ranges = frames::analysis_ranges(s, &frames, th);
+    let mut summary = frames::frame_summary(&frames, &ranges, th);
+    if !summary.insufficient {
+        ranges = frames::exclude_uncapped(&frames, &ranges, &summary, th);
+        summary = frames::frame_summary(&frames, &ranges, th);
+    }
     let stutters = frames::detect_stutters(&frames, &ranges, &summary, th);
     let low = frames::detect_low_fps(&frames, &ranges, &summary, &stutters, th);
     let base = window::baseline(s, &ranges);
 
     let mut events: Vec<Event> = stutters.into_iter().chain(low).collect();
+    let crash_event = |t_ms: f64, k: CrashKind| Event {
+        id: 0,
+        kind: EventKind::Crash(k),
+        start_ms: t_ms,
+        end_ms: t_ms,
+        lost_ms: 0.0,
+        worst_frame_ms: 0.0,
+        min_fps: None,
+        culprits: Vec::new(),
+    };
+    let mut game_crash_marker = false;
     for r in &s.records {
         if let Record::Marker(m) = r {
             if let MarkerKind::Crash(k) = m.kind {
-                events.push(Event {
-                    id: 0,
-                    kind: EventKind::Crash(k),
-                    start_ms: m.t_ms,
-                    end_ms: m.t_ms,
-                    lost_ms: 0.0,
-                    worst_frame_ms: 0.0,
-                    min_fps: None,
-                    culprits: Vec::new(),
-                });
+                game_crash_marker |= matches!(k, CrashKind::GameCrash { .. });
+                events.push(crash_event(m.t_ms, k));
             }
         }
     }
+    if !game_crash_marker {
+        let exit = s.records.iter().rev().find_map(|r| match r {
+            Record::Marker(Marker { t_ms, kind: MarkerKind::GameExited { exit_code: Some(c) } }) => Some((*t_ms, *c)),
+            _ => None,
+        });
+        if let Some((t, c)) = exit.filter(|(_, c)| is_crash_exit_code(*c)) {
+            events.push(crash_event(t, CrashKind::GameCrash { exception_code: Some(c as u32) }));
+        }
+    }
     events.sort_by(|a, b| a.start_ms.total_cmp(&b.start_ms));
+    let idx = window::TelemetryIndex::new(s);
     for (i, e) in events.iter_mut().enumerate() {
         e.id = i as u32 + 1;
-        let w = window::window_for(s, e, th);
-        let mut c = rules::score_event(e, &w, &base, &s.header);
+        let w = window::window_for(&idx, e, th);
+        let mut c = rules::score_event(e, &w, &base, &s.header, th);
         if c.first().is_none_or(|c| c.score < th.culprit_min_score) {
             c = vec![rules::CulpritScore { culprit: Culprit::Unknown, score: 0.0, evidence: Vec::new() }];
         }
@@ -99,7 +147,15 @@ pub fn analyze(s: &Session, th: &Thresholds) -> Analysis {
     }
 
     let findings = verdict::session_findings(s);
-    let verdict = verdict::build_verdict(&events, &findings, th);
+    let mut verdict = verdict::build_verdict(&events, &findings, th);
+    verdict.crash = events
+        .iter()
+        .filter_map(|e| match e.kind {
+            EventKind::Crash(k) => Some((k, e)),
+            _ => None,
+        })
+        .max_by_key(|(k, _)| crash_severity(k))
+        .map(|(k, e)| verdict::CrashVerdict { kind: k, t_ms: e.start_ms, culprit: e.culprits[0].culprit, score: e.culprits[0].score });
 
     let mut cpu = Vec::new();
     let mut ws: f32 = 0.0;

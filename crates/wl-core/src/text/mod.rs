@@ -47,7 +47,8 @@ keys!(
     CopyForAi, Copied, PausedRange, History, ReportTruncated, AiPromptIntro, FpsTimeline, KindStutter, KindLowFps,
     KindCrash, ChartGpuTemp, ChartGpuClock, ChartGpuUtil, ChartVram, ChartCpu, ChartRam, ChartDisk, SpecCpu, SpecRam,
     SpecGpu, SpecDriver, SpecWindows, SpecDisplay, SpecPowerPlan, SpecGameDrive, DriveSsd, DriveHdd, DriveUnknown,
-    HistoryEmpty, ColGame, ColDate, ColResult, Confidence, Legend,
+    HistoryEmpty, ColGame, ColDate, ColResult, Confidence, Legend, CrashGame, CrashDriver, CrashPc, CrashHardware,
+    CrashCauseLabel, CrashNoCause, PerformanceHeading, ShortSession,
 );
 
 pub struct CulpritText {
@@ -135,4 +136,15 @@ pub fn fmt_clock(ms: f64) -> String {
 
 pub(crate) fn gb(mb: u32) -> f32 {
     mb as f32 / 1024.0
+}
+
+/// Headline for a crash of this kind.
+pub fn crash_key(k: &crate::model::CrashKind) -> Key {
+    use crate::model::CrashKind::*;
+    match k {
+        GameCrash { .. } => Key::CrashGame,
+        DriverReset => Key::CrashDriver,
+        HardwareError => Key::CrashHardware,
+        PcCrash => Key::CrashPc,
+    }
 }

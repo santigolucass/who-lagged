@@ -261,3 +261,38 @@ pub fn detect_low_fps(frames: &[FrameRec], r: &Ranges, sum: &Summary, _stutters:
     }
     events
 }
+
+/// Removes 1-s buckets running faster than `uncapped_ratio` × the median FPS (menus,
+/// loading screens) from the analysis ranges, unless that would leave too little to analyse.
+pub fn exclude_uncapped(frames: &[FrameRec], r: &Ranges, sum: &Summary, th: &Thresholds) -> Ranges {
+    if sum.median_frame_ms <= 0.0 {
+        return r.clone();
+    }
+    let limit = (1000.0 / sum.median_frame_ms) * th.uncapped_ratio;
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for &(a, b) in &r.analysis {
+        let mut k = a;
+        let mut i = frames.partition_point(|f| f.t_ms < a);
+        while k < b {
+            let e = (k + 1000.0).min(b);
+            let mut c = 0u32;
+            while i < frames.len() && frames[i].t_ms < e {
+                c += 1;
+                i += 1;
+            }
+            let fps = c as f32 / ((e - k) / 1000.0) as f32;
+            if fps <= limit {
+                match out.last_mut() {
+                    Some(last) if (last.1 - k).abs() < 1e-6 => last.1 = e,
+                    _ => out.push((k, e)),
+                }
+            }
+            k = e;
+        }
+    }
+    if total(&out) >= th.min_recorded_s * 1000.0 {
+        Ranges { active: r.active.clone(), analysis: out, end_ms: r.end_ms }
+    } else {
+        r.clone()
+    }
+}

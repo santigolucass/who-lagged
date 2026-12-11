@@ -1,6 +1,6 @@
 use wl_core::analysis::frames::{analysis_ranges, valid_frames};
 use wl_core::analysis::rules::{Culprit, CulpritScore, Evidence};
-use wl_core::analysis::window::{baseline, score_event, window_for};
+use wl_core::analysis::window::{baseline, score_event, window_for, TelemetryIndex};
 use wl_core::analysis::{Event, EventKind};
 use wl_core::format::Session;
 use wl_core::model::*;
@@ -17,8 +17,9 @@ fn score_kind(s: &Session, kind: EventKind) -> Vec<CulpritScore> {
     let r = analysis_ranges(s, &frames, &th);
     let base = baseline(s, &r);
     let e = ev(kind);
-    let w = window_for(s, &e, &th);
-    score_event(&e, &w, &base, &s.header)
+    let idx = TelemetryIndex::new(s);
+    let w = window_for(&idx, &e, &th);
+    score_event(&e, &w, &base, &s.header, &th)
 }
 
 fn score(s: &Session) -> Vec<CulpritScore> {
