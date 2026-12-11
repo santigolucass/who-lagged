@@ -1,0 +1,45 @@
+---
+source: crates/wl-report/tests/ai.rs
+expression: "ai_text(&s.header, &analyzed(&s), Lang::PtBr)"
+---
+Você é um especialista em desempenho de PCs para jogos. Abaixo está um diagnóstico do Who Lagged?, uma ferramenta que gravou o hardware do meu PC enquanto eu jogava e detectou travadas, quedas de FPS e crashes. Explique de forma simples o que provavelmente causou os problemas e depois me dê soluções passo a passo, da mais fácil para a mais difícil. Se algo não estiver claro, faça perguntas antes de supor. Responda em português do Brasil.
+
+## System
+- Processador: AMD Ryzen 7 7700 (8 cores / 16 threads)
+- RAM: 16 GB @ 6000 MT/s
+- Placa de vídeo: NVIDIA GeForce RTX 5070 (12 GB VRAM, PCIe 5.0 x16)
+- Driver NVIDIA: 591.44
+- Build do Windows: 26100
+- Monitor: 165 Hz
+- Plano de energia: Balanced
+- Disco do jogo: SSD
+
+## Session
+- Jogo: Cyberpunk 2077 (Cyberpunk2077.exe)
+- Duração: 10m 00s
+- FPS médio: 60 · FPS 1% low: 58 · median frame time: 16.7 ms
+- Travadas: 9 · Quedas de FPS: 0 · Crashes: 0
+
+## Verdict
+- Causa provável: **Placa de vídeo superaquecendo** (confiança alta). Sua placa de vídeo esquentou demais e reduziu a velocidade para esfriar.
+  - Placa de vídeo superaquecendo: 93% · 8× · 2.3 s
+  - Disco lento ou ocupado demais: 7% · 1× · 0.2 s
+
+## Events
+| Tempo | Tipo | Pior quadro | Causa provável | Evidências |
+|---|---|---|---|---|
+| 00:59 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 01:29 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 01:59 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 02:29 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 02:59 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 03:29 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 03:59 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 04:29 | Travada | 300 ms | Placa de vídeo superaquecendo | A GPU chegou a 87 °C; A GPU reduziu a velocidade por causa do calor; O clock da GPU caiu de 1800 para 1500 MHz |
+| 04:59 | Travada | 180 ms | Disco lento ou ocupado demais | Disco do jogo 97% ocupado |
+
+## Baseline (normal state during the session)
+- GPU: 70% · 65 °C · 1800 MHz
+- CPU: 40% · speed 100%
+- Hard page faults: 0/s
+- O Who Lagged? usou 0.30% da CPU e 12 MB de RAM nesta sessão.

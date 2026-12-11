@@ -1,0 +1,12 @@
+[package]
+name = "wl-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wl-core = { path = "../wl-core" }
+
+[dev-dependencies]
+wl-core = { path = "../wl-core", features = ["synth"] }
+insta.workspace = true

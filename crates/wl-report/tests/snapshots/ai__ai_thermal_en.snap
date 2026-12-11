@@ -1,0 +1,45 @@
+---
+source: crates/wl-report/tests/ai.rs
+expression: "ai_text(&s.header, &analyzed(&s), Lang::En)"
+---
+You are a PC gaming performance expert. Below is a diagnosis from Who Lagged?, a tool that recorded my PC's hardware while I played and detected stutters, FPS drops and crashes. Explain in simple terms what most likely caused the problems, then give me step-by-step fixes ordered from easiest to hardest. If something is unclear, ask me questions before assuming. Answer in English.
+
+## System
+- CPU: AMD Ryzen 7 7700 (8 cores / 16 threads)
+- RAM: 16 GB @ 6000 MT/s
+- Graphics card: NVIDIA GeForce RTX 5070 (12 GB VRAM, PCIe 5.0 x16)
+- NVIDIA driver: 591.44
+- Windows build: 26100
+- Display: 165 Hz
+- Power plan: Balanced
+- Game drive: SSD
+
+## Session
+- Game: Cyberpunk 2077 (Cyberpunk2077.exe)
+- Duration: 10m 00s
+- avg FPS: 60 · 1% low FPS: 58 · median frame time: 16.7 ms
+- Stutters: 9 · FPS drops: 0 · Crashes: 0
+
+## Verdict
+- Likely cause: **Graphics card overheating** (high confidence). Your graphics card got too hot and slowed itself down to cool off.
+  - Graphics card overheating: 93% · 8× · 2.3 s
+  - Disk too slow or too busy: 7% · 1× · 0.2 s
+
+## Events
+| Time | Type | Worst frame | Likely cause | Evidence |
+|---|---|---|---|---|
+| 00:59 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 01:29 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 01:59 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 02:29 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 02:59 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 03:29 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 03:59 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 04:29 | Stutter | 300 ms | Graphics card overheating | GPU reached 87 °C; The GPU slowed itself down because of heat; GPU clock dropped from 1800 to 1500 MHz |
+| 04:59 | Stutter | 180 ms | Disk too slow or too busy | Game drive 97% busy |
+
+## Baseline (normal state during the session)
+- GPU: 70% · 65 °C · 1800 MHz
+- CPU: 40% · speed 100%
+- Hard page faults: 0/s
+- Who Lagged? used 0.30% CPU and 12 MB of RAM during this session.
