@@ -84,8 +84,18 @@ impl NvmlGpu {
     /// Per-process 3D-engine use (%), averaged over the samples since the previous call.
     /// Empty if unsupported.
     pub fn process_gpu_pct(&mut self) -> Vec<(u32, f32)> {
-        let Some(d) = self.device() else { return Vec::new() };
-        let Ok(samples) = d.process_utilization_stats(self.last_util_ts) else { return Vec::new() };
+        self.process_gpu_pct_checked().unwrap_or_default()
+    }
+
+    /// Like `process_gpu_pct`, but None when the driver can't report per-process use
+    /// (an empty list then means no process used the GPU).
+    pub fn process_gpu_pct_checked(&mut self) -> Option<Vec<(u32, f32)>> {
+        let d = self.device()?;
+        let samples = match d.process_utilization_stats(self.last_util_ts) {
+            Ok(s) => s,
+            Err(nvml_wrapper::error::NvmlError::NotFound) => Vec::new(),
+            Err(_) => return None,
+        };
         // (pid, sum, count)
         let mut acc: Vec<(u32, f32, u32)> = Vec::new();
         for s in &samples {
@@ -99,6 +109,6 @@ impl NvmlGpu {
                 None => acc.push((s.pid, pct, 1)),
             }
         }
-        acc.into_iter().map(|(p, sum, n)| (p, sum / n as f32)).collect()
+        Some(acc.into_iter().map(|(p, sum, n)| (p, sum / n as f32)).collect())
     }
 }

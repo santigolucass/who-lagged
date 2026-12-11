@@ -7,6 +7,7 @@ fn win(pid: u32, exe: &str, full: bool) -> WindowInfo {
         exe_path: format!("C:\\Games\\{exe}"),
         covers_monitor: full,
         on_nvidia_graphics: false,
+        gpu_pct: None,
         title: "Window".into(),
         file_description: None,
     }
@@ -70,4 +71,24 @@ fn display_name_fallbacks() {
     assert_eq!(display_name(&w), "PBZ");
     w.title = " ".into();
     assert_eq!(display_name(&w), "PhantomBladeZero");
+}
+
+
+/// Lucas's PC: Windows 11 Notepad (not fullscreen) draws through the GPU, so it shows up in NVML's
+/// graphics process list. It must not be taken for a game.
+#[test]
+fn windowed_app_on_gpu_but_idle_is_not_a_game() {
+    let mut n = win(20, "SomeEditor.exe", false);
+    n.on_nvidia_graphics = true;
+    n.gpu_pct = Some(0.0);
+    assert!(!is_game_candidate(&n, &[]));
+    n.gpu_pct = Some(25.0);
+    assert!(is_game_candidate(&n, &[]));
+}
+
+#[test]
+fn notepad_never_a_game() {
+    for exe in ["notepad.exe", "windowsterminal.exe", "winword.exe", "excel.exe"] {
+        assert!(!is_game_candidate(&win(21, exe, true), &[]), "{exe}");
+    }
 }

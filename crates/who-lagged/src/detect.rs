@@ -11,6 +11,8 @@ pub struct WindowInfo {
     pub covers_monitor: bool,
     /// The pid is in NVML's graphics process list.
     pub on_nvidia_graphics: bool,
+    /// The pid's 3D-engine use (%) over the last few seconds; None if the driver can't tell.
+    pub gpu_pct: Option<f32>,
     pub title: String,
     pub file_description: Option<String>,
 }
@@ -27,11 +29,20 @@ pub const IGNORE_EXES: &[&str] = &[
     "presentmon.exe", "nvidia app.exe", "nvidia share.exe", "nvcontainer.exe", "nvidia overlay.exe",
     "taskmgr.exe", "code.exe", "teams.exe", "ms-teams.exe", "zoom.exe", "slack.exe", "photoshop.exe",
     "premiere pro.exe", "afterfx.exe", "resolve.exe", "blender.exe", "msedge_proxy.exe", "netflix.exe",
+    "notepad.exe", "notepad++.exe", "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe",
+    "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "olk.exe", "onenote.exe", "acrobat.exe",
+    "acrord32.exe", "mspaint.exe", "calculatorapp.exe", "systemsettings.exe", "whatsapp.exe",
+    "telegram.exe", "claude.exe", "chatgpt.exe", "cursor.exe", "photos.exe", "snippingtool.exe",
 ];
+
+/// A windowed app counts as a game only if it is drawing this much on the GPU.
+/// Ordinary apps (Notepad, Settings) also draw through the GPU, but at about 0%.
+pub const WINDOWED_MIN_GPU_PCT: f32 = 5.0;
 
 pub fn is_game_candidate(w: &WindowInfo, never_track: &[String]) -> bool {
     let exe = w.exe.to_ascii_lowercase();
-    (w.covers_monitor || w.on_nvidia_graphics)
+    let busy_on_gpu = w.on_nvidia_graphics && w.gpu_pct.is_none_or(|p| p >= WINDOWED_MIN_GPU_PCT);
+    (w.covers_monitor || busy_on_gpu)
         && !IGNORE_EXES.contains(&exe.as_str())
         && !never_track.iter().any(|n| n.eq_ignore_ascii_case(&exe))
 }

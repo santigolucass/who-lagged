@@ -39,8 +39,17 @@ pub fn foreground_window_info(nvml: Option<&Arc<Mutex<NvmlGpu>>>) -> Option<Wind
         && r.right >= mi.rcMonitor.right
         && r.bottom >= mi.rcMonitor.bottom;
     // Ask NVML only for windowed apps; fullscreen already qualifies.
-    let on_nvidia_graphics = !covers_monitor
-        && nvml.and_then(|g| g.lock().ok().map(|g| g.graphics_pids().contains(&pid))).unwrap_or(false);
+    let (on_nvidia_graphics, gpu_pct) = if covers_monitor {
+        (false, None)
+    } else {
+        nvml.and_then(|g| g.lock().ok().map(|mut g| {
+            let on = g.graphics_pids().contains(&pid);
+            // Use since the previous probe (~3 s). Empty means the driver doesn't report it.
+            let pct = g.process_gpu_pct_checked().map(|u| u.iter().find(|(p, _)| *p == pid).map_or(0.0, |u| u.1));
+            (on, pct)
+        }))
+        .unwrap_or((false, None))
+    };
 
     let mut title = [0u16; 256];
     let n = unsafe { GetWindowTextW(hwnd, title.as_mut_ptr(), title.len() as i32) }.max(0) as usize;
@@ -50,6 +59,7 @@ pub fn foreground_window_info(nvml: Option<&Arc<Mutex<NvmlGpu>>>) -> Option<Wind
         exe_path: path,
         covers_monitor,
         on_nvidia_graphics,
+        gpu_pct,
         title: from_wide(&title[..n]),
         file_description: None,
     })
