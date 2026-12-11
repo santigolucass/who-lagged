@@ -12,3 +12,6 @@ wl-core = { path = "../wl-core" }
 
 [dev-dependencies]
 wl-collect = { path = ".", features = ["fake"] }
+
+[target.'cfg(windows)'.dependencies]
+nvml-wrapper = "0.13"
