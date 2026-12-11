@@ -55,7 +55,7 @@ Relatórios e gravações ficam em `%LOCALAPPDATA%\WhoLagged`. As últimas 50 se
 
 - **Só placas de vídeo NVIDIA.** Placas AMD e Intel ainda não são suportadas: o app grava o tempo dos
   quadros, CPU, RAM e disco, mas não tem os sensores da GPU. Veja
-  [a issue de suporte a AMD](../../issues?q=is%3Aissue+AMD).
+  [a issue de suporte a AMD](https://github.com/santigolucass/who-lagged/issues/1).
 - **Só Windows 10 (22H2) e 11, 64 bits.**
 - **Ainda sem assinatura digital.** O SmartScreen avisa na primeira vez até a assinatura ser aprovada.
 - Se o jogo ficar 5 segundos ou mais sem mostrar quadros, esse tempo conta como alt-tab ou minimizado,

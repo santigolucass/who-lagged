@@ -57,7 +57,7 @@ app folder and `%LOCALAPPDATA%\WhoLagged`.
 
 - **NVIDIA graphics cards only.** AMD and Intel GPUs are not supported yet: the app still records
   frame times, CPU, RAM and disk, but has no GPU sensors on them. See
-  [the AMD support issue](../../issues?q=is%3Aissue+AMD).
+  [the AMD support issue](https://github.com/santigolucass/who-lagged/issues/1).
 - **Windows 10 (22H2) and 11, 64-bit only.**
 - **Not code-signed yet.** Windows SmartScreen warns on first run until the signing application
   below is approved.
