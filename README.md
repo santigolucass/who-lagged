@@ -15,8 +15,9 @@ crashes. Examples: "GPU overheating", "RAM full, Windows swapping to disk", "Chr
 
 ## Install
 
-1. Download `WhoLagged-<version>-win64.zip` from Releases and unzip it to a folder you'll keep,
-   for example `C:\Tools\WhoLagged`.
+1. Download `WhoLagged-<version>-win64.zip` from Releases and unzip it to
+   `C:\Program Files\WhoLagged` (Windows asks for admin permission to copy there). The app runs
+   with admin rights at every logon, so keep it in a folder that only admins can change.
 2. Run `who-lagged.exe` and click **Yes** on the Windows admin prompt. Windows only lets admin
    programs read frame timing. This prompt appears only this once: after that, Who Lagged starts
    with Windows by itself.

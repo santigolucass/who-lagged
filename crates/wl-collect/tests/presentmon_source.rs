@@ -52,6 +52,38 @@ mod unix {
         let mut src = PresentMonSource::spawn(cmd, 0.0).unwrap();
         let t = Instant::now();
         src.stop();
+        // stop() allows PresentMon STOP_GRACE to exit by itself, then kills it.
+        assert!(t.elapsed() < wl_collect::presentmon::STOP_GRACE + Duration::from_secs(1));
+    }
+}
+
+#[cfg(unix)]
+mod graceful {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+    use wl_collect::presentmon::PresentMonSource;
+
+    #[test]
+    fn stop_waits_for_self_exit_before_killing() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "sleep 0.3; echo done > \"$0\"", &std::env::temp_dir().join(format!("pm-graceful-{}", std::process::id())).to_string_lossy()]);
+        let mut src = PresentMonSource::spawn(cmd, 0.0).unwrap();
+        let t = Instant::now();
+        let killed = src.stop_graceful(Duration::from_secs(2));
+        assert!(!killed, "should have exited by itself");
+        assert!(t.elapsed() < Duration::from_millis(1500));
+        let marker = std::env::temp_dir().join(format!("pm-graceful-{}", std::process::id()));
+        assert!(marker.exists());
+        let _ = std::fs::remove_file(marker);
+    }
+
+    #[test]
+    fn stop_kills_after_timeout() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("30");
+        let mut src = PresentMonSource::spawn(cmd, 0.0).unwrap();
+        let t = Instant::now();
+        assert!(src.stop_graceful(Duration::from_millis(300)));
         assert!(t.elapsed() < Duration::from_secs(2));
     }
 }

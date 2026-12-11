@@ -6,3 +6,6 @@ pub mod storage;
 pub mod autostart;
 #[cfg(windows)]
 pub mod win;
+
+#[cfg(windows)]
+pub use wl_collect::win::util::sys32;

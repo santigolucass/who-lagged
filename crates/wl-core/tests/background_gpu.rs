@@ -56,3 +56,13 @@ fn v1_file_rejected() {
     bytes.extend_from_slice(&[0, 0, 0, 0]);
     assert!(matches!(read_session(&bytes[..]), Err(FormatError::UnsupportedVersion(1))));
 }
+
+#[test]
+fn compositor_is_never_the_background_gpu_app() {
+    let mut b = SessionBuilder::new("TestGame.exe", 300.0, 60.0);
+    for t in (0..300).step_by(5) {
+        b = b.procs_at(t as f64, vec![ProcUsage { name: "dwm.exe".into(), cpu_pct: 2.0, disk_mb_s: 0.0, gpu_pct: 40.0 }]);
+    }
+    let a = analyze(&b.build(), &Thresholds::default());
+    assert!(!a.findings.iter().any(|f| matches!(f, Finding::BackgroundGpu { .. })), "{:?}", a.findings);
+}

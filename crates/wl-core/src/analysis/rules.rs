@@ -66,6 +66,12 @@ use super::{Event, EventKind};
 use crate::model::{CrashKind, DriveKind, MarkerKind, SessionHeader};
 use crate::thresholds::Thresholds;
 
+/// Windows' own compositor and session processes draw every frame of every game; they show GPU use
+/// whenever anything runs and are never the "other app" to blame.
+pub(crate) fn is_system_gpu_process(name: &str) -> bool {
+    ["dwm.exe", "csrss.exe"].iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
 pub(crate) fn is_own_process(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.starts_with("who-lagged") || n.starts_with("presentmon")
@@ -227,7 +233,8 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             let (bc, bd, bg) = before(&u.name);
             let cpu_spike = u.cpu_pct >= 15.0 && u.cpu_pct >= 2.0 * bc && u.cpu_pct > bc;
             let disk_spike = u.disk_mb_s >= 50.0 && u.disk_mb_s >= 2.0 * bd && u.disk_mb_s > bd;
-            let gpu_spike = u.gpu_pct >= 20.0 && u.gpu_pct >= 2.0 * bg && u.gpu_pct > bg;
+            let gpu_spike =
+                !is_system_gpu_process(&u.name) && u.gpu_pct >= 20.0 && u.gpu_pct >= 2.0 * bg && u.gpu_pct > bg;
             if cpu_spike || disk_spike || gpu_spike {
                 let weight = u.cpu_pct + u.disk_mb_s / 5.0 + u.gpu_pct;
                 if best.is_none_or(|(bw, _)| weight > bw) {

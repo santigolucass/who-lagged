@@ -13,7 +13,9 @@ pub struct NvmlGpu {
 impl NvmlGpu {
     /// Loads NVML once for the app's lifetime. None without an NVIDIA driver or device.
     pub fn open() -> Option<NvmlGpu> {
-        let nvml = Nvml::init().ok()?;
+        // The driver installs nvml.dll in System32; load it from there by full path.
+        let lib = super::util::sys32("nvml.dll");
+        let nvml = Nvml::builder().lib_path(lib.as_os_str()).init().ok()?;
         let count = nvml.device_count().ok().filter(|&c| c > 0)?;
         // Device borrows Nvml; the library stays loaded for the whole app run anyway.
         let nvml: &'static Nvml = Box::leak(Box::new(nvml));
@@ -79,19 +81,24 @@ impl NvmlGpu {
         })
     }
 
-    /// Per-process 3D-engine use (%) since the previous call; empty if unsupported.
+    /// Per-process 3D-engine use (%), averaged over the samples since the previous call.
+    /// Empty if unsupported.
     pub fn process_gpu_pct(&mut self) -> Vec<(u32, f32)> {
         let Some(d) = self.device() else { return Vec::new() };
         let Ok(samples) = d.process_utilization_stats(self.last_util_ts) else { return Vec::new() };
-        let mut out: Vec<(u32, f32)> = Vec::new();
+        // (pid, sum, count)
+        let mut acc: Vec<(u32, f32, u32)> = Vec::new();
         for s in &samples {
             self.last_util_ts = Some(self.last_util_ts.map_or(s.timestamp, |t| t.max(s.timestamp)));
             let pct = s.sm_util.min(100) as f32;
-            match out.iter_mut().find(|(p, _)| *p == s.pid) {
-                Some(e) => e.1 = e.1.max(pct),
-                None => out.push((s.pid, pct)),
+            match acc.iter_mut().find(|(p, _, _)| *p == s.pid) {
+                Some(e) => {
+                    e.1 += pct;
+                    e.2 += 1;
+                }
+                None => acc.push((s.pid, pct, 1)),
             }
         }
-        out
+        acc.into_iter().map(|(p, sum, n)| (p, sum / n as f32)).collect()
     }
 }

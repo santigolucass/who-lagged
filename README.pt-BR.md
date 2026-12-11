@@ -16,8 +16,9 @@ de FPS ou crashes. Por exemplo: "GPU superaquecendo", "RAM cheia, Windows usando
 
 ## Instalar
 
-1. Baixe `WhoLagged-<versão>-win64.zip` em Releases e descompacte numa pasta que você vai manter,
-   por exemplo `C:\Tools\WhoLagged`.
+1. Baixe `WhoLagged-<versão>-win64.zip` em Releases e descompacte em
+   `C:\Program Files\WhoLagged` (o Windows pede permissão de administrador para copiar). O app roda
+   como administrador a cada login, então deixe ele numa pasta que só administradores podem alterar.
 2. Abra o `who-lagged.exe` e clique em **Sim** no aviso de administrador do Windows. O Windows só
    deixa programas de administrador lerem o tempo dos quadros. O aviso aparece só desta vez: depois,
    o Who Lagged abre sozinho com o Windows.

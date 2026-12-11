@@ -21,6 +21,9 @@ const SUMMARY_FILE: &str = "summary.json";
 const MAX_SESSIONS: usize = 50;
 const MAX_BYTES: u64 = 1 << 30;
 
+/// Finalize, retention and the index touch shared files; only one thread does that at a time.
+static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// `%LOCALAPPDATA%\WhoLagged` (or a test folder).
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -78,6 +81,7 @@ fn read_dir_session(dir: &Path) -> io::Result<Session> {
 
 /// Analyzes the session, writes report.html, refreshes the index and applies retention.
 pub fn finalize_session(paths: &Paths, dir: &Path, lang: Lang) -> io::Result<PathBuf> {
+    let _guard = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let s = read_dir_session(dir)?;
     let a = analyze(&s, &Thresholds::default());
     let report = dir.join(REPORT_FILE);
@@ -94,8 +98,9 @@ pub fn finalize_session(paths: &Paths, dir: &Path, lang: Lang) -> io::Result<Pat
     };
     fs::write(dir.join(SUMMARY_FILE), serde_json::to_vec(&cache).map_err(io::Error::other)?)?;
     let _ = fs::remove_file(dir.join(LOCK_FILE));
-    apply_retention(paths, dir)?;
-    rebuild_index(paths, lang)?;
+    // Best effort: a folder held open by antivirus or Explorer must not hide the new report.
+    apply_retention(paths, dir);
+    let _ = rebuild_index(paths, lang);
     Ok(report)
 }
 
@@ -111,7 +116,7 @@ fn session_dirs(paths: &Paths) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn apply_retention(paths: &Paths, keep: &Path) -> io::Result<()> {
+fn apply_retention(paths: &Paths, keep: &Path) {
     let all: Vec<StoredSession> = session_dirs(paths)
         .iter()
         .map(|d| StoredSession {
@@ -137,10 +142,9 @@ fn apply_retention(paths: &Paths, keep: &Path) -> io::Result<()> {
     for name in select_for_deletion(&ordered, MAX_SESSIONS, MAX_BYTES) {
         let d = paths.sessions().join(&name);
         if !d.join(LOCK_FILE).exists() {
-            fs::remove_dir_all(d)?;
+            let _ = fs::remove_dir_all(d);
         }
     }
-    Ok(())
 }
 
 /// Rewrites index.html from each session's cached summary.
@@ -165,39 +169,51 @@ pub fn rebuild_index(paths: &Paths, lang: Lang) -> io::Result<()> {
     fs::write(paths.index(), render_index(&entries, lang))
 }
 
-/// Sessions left with a `recording` lock (app killed or PC crashed) get a report.
-/// A Kernel-Power 41 / BugCheck after the last record adds a "PC crashed" marker.
-pub fn recover_unfinished(paths: &Paths, crashes: &mut dyn CrashSource, lang: Lang) -> io::Result<Vec<PathBuf>> {
-    let now_unix_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(i64::MAX);
-    let mut reports = Vec::new();
-    for dir in session_dirs(paths) {
-        if !dir.join(LOCK_FILE).exists() {
-            continue;
-        }
-        let Ok(s) = read_dir_session(&dir) else {
+/// Session folders still holding a `recording` lock (the app was killed or the PC crashed).
+/// Call before any new session starts, so a live session is never mistaken for a dead one.
+pub fn unfinished_dirs(paths: &Paths) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = session_dirs(paths).into_iter().filter(|d| d.join(LOCK_FILE).exists()).collect();
+    v.sort();
+    v
+}
+
+/// Gives each folder in `dirs` a report. A Kernel-Power 41 / BugCheck after the last record adds a
+/// "PC crashed" marker. A folder that fails is skipped; the others still recover.
+pub fn recover_dirs(paths: &Paths, dirs: &[PathBuf], crashes: &mut dyn CrashSource, lang: Lang) -> Vec<PathBuf> {
+    dirs.iter().filter_map(|d| recover_one(paths, d, crashes, lang).ok()).collect()
+}
+
+fn recover_one(paths: &Paths, dir: &Path, crashes: &mut dyn CrashSource, lang: Lang) -> io::Result<PathBuf> {
+    let s = match read_dir_session(dir) {
+        Ok(s) => s,
+        Err(e) => {
             let _ = fs::remove_file(dir.join(LOCK_FILE));
-            continue;
-        };
-        let last_t = s.records.iter().map(record_time).filter(|t| t.is_finite()).fold(0.0, f64::max);
-        let last_unix = s.header.started_at_unix_ms + last_t as i64;
-        let pc_crash = crashes
-            .crashes_between(&s.header.game.exe, last_unix, now_unix_ms)
-            .iter()
-            .any(|(_, k)| *k == CrashKind::PcCrash);
-        if pc_crash {
-            let tmp = dir.join("session.wlg.tmp");
-            let mut w = SessionWriter::new(io::BufWriter::new(fs::File::create(&tmp)?), &s.header)?;
-            for r in &s.records {
-                w.write(r)?;
-            }
-            w.write(&Record::Marker(Marker { t_ms: last_t, kind: MarkerKind::Crash(CrashKind::PcCrash) }))?;
-            w.into_inner()?;
-            fs::rename(&tmp, dir.join(SESSION_FILE))?;
+            return Err(e);
         }
-        reports.push(finalize_session(paths, &dir, lang)?);
+    };
+    let last_t = s.records.iter().map(record_time).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let last_unix = s.header.started_at_unix_ms + last_t as i64;
+    let pc_crash = crashes
+        .crashes_between(&s.header.game.exe, last_unix, last_unix + PC_CRASH_WINDOW_MS)
+        .iter()
+        .any(|(_, k)| *k == CrashKind::PcCrash);
+    if pc_crash {
+        let tmp = dir.join("session.wlg.tmp");
+        let mut w = SessionWriter::new(io::BufWriter::new(fs::File::create(&tmp)?), &s.header)?;
+        for r in &s.records {
+            w.write(r)?;
+        }
+        w.write(&Record::Marker(Marker { t_ms: last_t, kind: MarkerKind::Crash(CrashKind::PcCrash) }))?;
+        w.into_inner()?;
+        fs::rename(&tmp, dir.join(SESSION_FILE))?;
     }
-    Ok(reports)
+    finalize_session(paths, dir, lang)
+}
+
+/// A crash logged within a day of the session's last record is taken as the session's crash.
+const PC_CRASH_WINDOW_MS: i64 = 24 * 3_600_000;
+
+/// All unfinished sessions; see `recover_dirs`.
+pub fn recover_unfinished(paths: &Paths, crashes: &mut dyn CrashSource, lang: Lang) -> io::Result<Vec<PathBuf>> {
+    Ok(recover_dirs(paths, &unfinished_dirs(paths), crashes, lang))
 }

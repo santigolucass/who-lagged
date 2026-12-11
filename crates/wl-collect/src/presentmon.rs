@@ -117,9 +117,35 @@ impl PresentMonSource {
     }
 }
 
+/// How long `stop` waits for PresentMon to exit by itself before killing it.
+pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
 impl PresentMonSource {
     pub fn pid(&self) -> u32 {
         self.child.id()
+    }
+
+    /// Waits up to `grace` for the process to exit, then kills it. Returns true if it was killed.
+    pub fn stop_graceful(&mut self, grace: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + grace;
+        let mut killed = false;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(50))
+                }
+                _ => {
+                    killed = self.child.kill().is_ok();
+                    let _ = self.child.wait();
+                    break;
+                }
+            }
+        }
+        if let Some(h) = self.reader.take() {
+            let _ = h.join();
+        }
+        killed
     }
 }
 
@@ -138,12 +164,11 @@ impl crate::FrameSource for PresentMonSource {
         }
     }
 
+    /// Lets PresentMon end by itself (it exits when the game does, closing its trace session);
+    /// kills it after `STOP_GRACE`. Killing can leave the trace session running, so callers also
+    /// stop it by name (`win::etw::stop_session`).
     fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        if let Some(h) = self.reader.take() {
-            let _ = h.join();
-        }
+        self.stop_graceful(STOP_GRACE);
     }
 }
 

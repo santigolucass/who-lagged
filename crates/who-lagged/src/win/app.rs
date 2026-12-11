@@ -6,7 +6,7 @@ use crate::autostart::set_autostart;
 use crate::detect::{display_name, GameWatcher, WindowInfo};
 use crate::recorder::{RecState, Recorder, Sources};
 use crate::settings::Settings;
-use crate::storage::{finalize_session, recover_unfinished, Paths, SESSION_FILE};
+use crate::storage::{finalize_session, recover_dirs, unfinished_dirs, Paths, SESSION_FILE};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS};
 use windows_sys::Win32::System::Time::{GetDynamicTimeZoneInformation, DYNAMIC_TIME_ZONE_INFORMATION};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -112,7 +112,7 @@ fn lang_for(s: &Settings) -> Lang {
 /// Opens a file or folder through Explorer so the browser does not inherit our admin rights.
 fn open_path(p: &Path) {
     use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new("explorer.exe").arg(p).creation_flags(0x0800_0000).spawn();
+    let _ = std::process::Command::new(wl_collect::win::util::windows_dir("explorer.exe")).arg(p).creation_flags(0x0800_0000).spawn();
 }
 
 /// Shown from its own thread: a modal box on the UI thread would stall the recording timer.
@@ -224,6 +224,8 @@ impl App {
         self.watcher.reset();
         let end_ms = a.started.elapsed().as_secs_f64() * 1000.0;
         let _ = a.rec.finish(end_ms, exit_code);
+        // If PresentMon had to be killed, its trace session would outlive it.
+        wl_collect::win::etw::stop_session(wl_collect::win::etw::SESSION_NAME);
         let (paths, lang, open, tx) = (self.paths.clone(), self.lang, self.settings.open_report_on_exit, self.done_tx.clone());
         let (dir, exe, start_unix) = (a.dir, a.exe, a.started_unix_ms);
         // Crash events need a moment to reach the event log; analysis is after play anyway.
@@ -408,15 +410,23 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 pub fn run() {
     let name = wide("Local\\WhoLaggedSingleInstance");
+    // Only System32 is searched for DLLs loaded by name: never the (user-writable) app folder.
+    unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
     let _mutex = unsafe { CreateMutexW(std::ptr::null(), 1, name.as_ptr()) };
+    // Read right away: any later call (even reading an env var) overwrites the last error.
+    let already_running = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
     let paths = Paths { root: data_root() };
     let first_run = !paths.settings().exists();
     let mut settings = Settings::load(&paths.settings());
     let lang = lang_for(&settings);
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        message_box(t(lang, Key::AlreadyRunning));
+    if already_running {
+        // Synchronous: the process exits right after, which would kill a box on another thread.
+        let (text, cap) = (wide(t(lang, Key::AlreadyRunning)), wide("Who Lagged?"));
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), cap.as_ptr(), MB_OK | MB_ICONINFORMATION) };
         return;
     }
+    // A trace session left by a PresentMon killed in an earlier run.
+    wl_collect::win::etw::stop_session(wl_collect::win::etw::SESSION_NAME);
     unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
     if first_run {
         settings = Settings::default();
@@ -425,11 +435,15 @@ pub fn run() {
     }
 
     // Sessions cut short by a crash or kill get their report now, off the UI thread.
+    // The list is taken now, before any new session can create a locked folder.
     {
-        let paths = paths.clone();
-        std::thread::spawn(move || {
-            let _ = recover_unfinished(&paths, &mut EventLogCrashes, lang);
-        });
+        let dirs = unfinished_dirs(&paths);
+        if !dirs.is_empty() {
+            let paths = paths.clone();
+            std::thread::spawn(move || {
+                recover_dirs(&paths, &dirs, &mut EventLogCrashes, lang);
+            });
+        }
     }
 
     unsafe {
@@ -455,6 +469,9 @@ pub fn run() {
             return;
         }
         let tb = wide("TaskbarCreated");
+        let taskbar_created = RegisterWindowMessageW(tb.as_ptr());
+        // We run elevated; without this, Windows drops Explorer's TaskbarCreated broadcast to us.
+        ChangeWindowMessageFilterEx(hwnd, taskbar_created, MSGFLT_ALLOW, std::ptr::null_mut());
         let (done_tx, done_rx) = channel();
         let app = App {
             hwnd,
@@ -469,7 +486,7 @@ pub fn run() {
             tray: Tray::new(hwnd),
             done_tx,
             done_rx,
-            taskbar_created: RegisterWindowMessageW(tb.as_ptr()),
+            taskbar_created,
         };
         APP.with(|c| *c.borrow_mut() = Some(app));
         APP.with(|c| {

@@ -2,7 +2,7 @@ use wl_collect::crash::{classify_event, dedupe_crashes, EventRecord};
 use wl_core::model::CrashKind;
 
 fn ev(channel: &str, provider: &str, id: u32, data: &[&str]) -> EventRecord {
-    EventRecord { channel: channel.into(), provider: provider.into(), event_id: id, unix_ms: 1000, data: data.iter().map(|s| s.to_string()).collect() }
+    EventRecord { channel: channel.into(), provider: provider.into(), event_id: id, level: 2, unix_ms: 1000, data: data.iter().map(|s| s.to_string()).collect() }
 }
 
 #[test]
@@ -67,4 +67,27 @@ fn event_xml_parsed() {
     assert_eq!(e.data, vec!["Overwatch.exe", "1.0", "", "a&b"]);
     assert_eq!(iso_utc(e.unix_ms), "2026-12-11T18:47:59.123Z");
     assert_eq!(parse_iso_utc("1970-01-01T00:00:01Z"), Some(1000));
+}
+
+#[test]
+fn whea_warning_is_not_hardware_error() {
+    let mut e = ev("System", "Microsoft-Windows-WHEA-Logger", 17, &[]);
+    e.level = 3;
+    assert_eq!(classify_event(&e, "g.exe"), None);
+    e.level = 2;
+    assert_eq!(classify_event(&e, "g.exe"), Some(CrashKind::HardwareError));
+}
+
+#[test]
+fn pc_crash_has_its_own_query_and_whea_filters_level() {
+    let q = wl_collect::crash::crash_queries("2026-12-11T00:00:00.000Z");
+    assert_eq!(q.len(), 3);
+    assert!(q.iter().any(|(_, x)| x.contains("Kernel-Power") && !x.contains("WHEA")));
+    assert!(q.iter().any(|(_, x)| x.contains("WHEA") && x.contains("Level=1 or Level=2")));
+}
+
+#[test]
+fn event_xml_level_parsed() {
+    let xml = "<Event><System><Provider Name='Microsoft-Windows-WHEA-Logger'/><EventID>17</EventID><Level>3</Level><TimeCreated SystemTime='2026-12-11T18:47:59Z'/></System></Event>";
+    assert_eq!(wl_collect::crash::parse_event_xml("System", xml).unwrap().level, 3);
 }

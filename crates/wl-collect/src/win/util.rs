@@ -56,3 +56,24 @@ pub fn logical_cores() -> u32 {
     use windows_sys::Win32::System::Threading::GetActiveProcessorCount;
     unsafe { GetActiveProcessorCount(0xffff) }.max(1)
 }
+
+/// Full path of a file in System32, so an elevated process never loads a look-alike placed in
+/// its own (user-writable) folder.
+pub fn sys32(file: &str) -> std::path::PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32)
+    } as usize;
+    let dir = if n > 0 && n < buf.len() { String::from_utf16_lossy(&buf[..n]) } else { "C:\\Windows\\System32".into() };
+    std::path::Path::new(&dir).join(file)
+}
+
+/// Full path of a file in the Windows folder (where explorer.exe lives).
+pub fn windows_dir(file: &str) -> std::path::PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32)
+    } as usize;
+    let dir = if n > 0 && n < buf.len() { String::from_utf16_lossy(&buf[..n]) } else { "C:\\Windows".into() };
+    std::path::Path::new(&dir).join(file)
+}

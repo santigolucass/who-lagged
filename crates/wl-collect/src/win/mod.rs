@@ -1,4 +1,5 @@
 //! Windows collectors.
+pub mod etw;
 pub mod eventlog;
 pub mod nvml;
 pub mod ntprocs;

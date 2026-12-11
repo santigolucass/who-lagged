@@ -117,7 +117,11 @@ fn background_gpu(s: &Session) -> Option<Finding> {
         let Record::Procs(p) = r else { continue };
         snaps += 1;
         for u in &p.top {
-            if u.name.to_ascii_lowercase() == game || super::rules::is_own_process(&u.name) || !u.gpu_pct.is_finite() {
+            if u.name.to_ascii_lowercase() == game
+                || super::rules::is_own_process(&u.name)
+                || super::rules::is_system_gpu_process(&u.name)
+                || !u.gpu_pct.is_finite()
+            {
                 continue;
             }
             match acc.iter_mut().find(|a| a.0.eq_ignore_ascii_case(&u.name)) {

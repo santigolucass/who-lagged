@@ -57,13 +57,15 @@ pub struct Tray {
     icons: [HICON; 3],
     color: IconColor,
     tip: String,
+    /// Whether Explorer has the icon. At logon the notification area may not exist yet.
+    added: bool,
 }
 
 impl Tray {
     pub fn new(hwnd: HWND) -> Tray {
         let icons = [make_icon(IconColor::Idle), make_icon(IconColor::Recording), make_icon(IconColor::Paused)];
-        let t = Tray { hwnd, icons, color: IconColor::Idle, tip: "Who Lagged?".into() };
-        t.notify(NIM_ADD);
+        let mut t = Tray { hwnd, icons, color: IconColor::Idle, tip: "Who Lagged?".into(), added: false };
+        t.added = t.notify(NIM_ADD);
         t
     }
 
@@ -81,21 +83,24 @@ impl Tray {
         d
     }
 
-    fn notify(&self, msg: u32) {
+    fn notify(&self, msg: u32) -> bool {
         let d = self.data();
-        unsafe { Shell_NotifyIconW(msg, &d) };
+        unsafe { Shell_NotifyIconW(msg, &d) != 0 }
     }
 
     /// Re-adds the icon after Explorer restarts.
-    pub fn readd(&self) {
-        self.notify(NIM_ADD);
+    pub fn readd(&mut self) {
+        self.added = self.notify(NIM_ADD);
     }
 
+    /// Updates the icon; also adds it if Explorer didn't have it yet (called every tick).
     pub fn set(&mut self, color: IconColor, tip: &str) {
-        if self.color != color || self.tip != tip {
-            self.color = color;
-            self.tip = tip.to_string();
-            self.notify(NIM_MODIFY);
+        let changed = self.color != color || self.tip != tip;
+        self.color = color;
+        self.tip = tip.to_string();
+        let modified = self.added && (!changed || self.notify(NIM_MODIFY));
+        if !modified {
+            self.added = self.notify(NIM_ADD);
         }
     }
 }

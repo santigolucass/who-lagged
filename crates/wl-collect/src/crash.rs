@@ -7,6 +7,8 @@ pub struct EventRecord {
     pub channel: String,
     pub provider: String,
     pub event_id: u32,
+    /// 1 critical, 2 error, 3 warning, 4 information.
+    pub level: u8,
     pub unix_ms: i64,
     /// `<EventData><Data>` values in order.
     pub data: Vec<String>,
@@ -32,7 +34,8 @@ pub fn classify_event(e: &EventRecord, game_exe: &str) -> Option<CrashKind> {
             Some(CrashKind::GameCrash { exception_code: None })
         }
         ("System", "Display", 4101) | ("System", "nvlddmkm", 13 | 153) => Some(CrashKind::DriverReset),
-        ("System", "Microsoft-Windows-WHEA-Logger", _) => Some(CrashKind::HardwareError),
+        // Only fatal/uncorrected WHEA errors; corrected-error warnings are routine on many PCs.
+        ("System", "Microsoft-Windows-WHEA-Logger", _) if matches!(e.level, 1 | 2) => Some(CrashKind::HardwareError),
         ("System", "Microsoft-Windows-Kernel-Power", 41) | ("System", "Microsoft-Windows-WER-SystemErrorReporting", 1001) => {
             Some(CrashKind::PcCrash)
         }
@@ -56,25 +59,31 @@ pub fn dedupe_crashes(mut v: Vec<(i64, CrashKind)>) -> Vec<(i64, CrashKind)> {
     out
 }
 
-/// XPath for crash-related events created at or after `from_iso` (UTC, "2026-12-11T18:00:00.000Z").
-pub fn crash_queries(from_iso: &str) -> [(&'static str, String); 2] {
+/// XPath queries for crash-related events created at or after `from_iso` (UTC). PC crashes get their
+/// own query so a flood of other System events can't crowd them out.
+pub fn crash_queries(from_iso: &str) -> [(&'static str, String); 3] {
     let time = format!("TimeCreated[@SystemTime>='{from_iso}']");
     [
         (
             "Application",
             format!(
-                "*[System[(Provider[@Name='Application Error'] and EventID=1000) or \
-                 (Provider[@Name='Windows Error Reporting'] and EventID=1001)][{time}]]"
+                "*[System[((Provider[@Name='Application Error'] and EventID=1000) or \
+                 (Provider[@Name='Windows Error Reporting'] and EventID=1001)) and {time}]]"
             ),
         ),
         (
             "System",
             format!(
-                "*[System[(Provider[@Name='Display'] and EventID=4101) or \
+                "*[System[((Provider[@Name='Display'] and EventID=4101) or \
                  (Provider[@Name='nvlddmkm'] and (EventID=13 or EventID=153)) or \
-                 Provider[@Name='Microsoft-Windows-WHEA-Logger'] or \
-                 (Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41) or \
-                 (Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001)][{time}]]"
+                 (Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2))) and {time}]]"
+            ),
+        ),
+        (
+            "System",
+            format!(
+                "*[System[((Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41) or \
+                 (Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and EventID=1001)) and {time}]]"
             ),
         ),
     ]
@@ -105,6 +114,13 @@ pub fn parse_event_xml(channel: &str, xml: &str) -> Option<EventRecord> {
     let gt = id_rest.find('>')?;
     let id_end = id_rest.find("</EventID>")?;
     let event_id: u32 = id_rest[gt + 1..id_end].trim().parse().ok()?;
+    let level: u8 = xml
+        .find("<Level>")
+        .and_then(|i| {
+            let rest = &xml[i + 7..];
+            rest[..rest.find('<')?].trim().parse().ok()
+        })
+        .unwrap_or(4);
     let time = attr("TimeCreated", "SystemTime")?;
     let unix_ms = parse_iso_utc(&time)?;
     let mut data = Vec::new();
@@ -125,7 +141,7 @@ pub fn parse_event_xml(channel: &str, xml: &str) -> Option<EventRecord> {
         data.push(unescape(&rest[gt + 1..end]));
         rest = &rest[end + 7..];
     }
-    Some(EventRecord { channel: channel.to_string(), provider, event_id, unix_ms, data })
+    Some(EventRecord { channel: channel.to_string(), provider, event_id, level, unix_ms, data })
 }
 
 fn unescape(s: &str) -> String {
