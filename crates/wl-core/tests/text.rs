@@ -88,3 +88,14 @@ fn tray_status_formats_minutes() {
     assert_eq!(tray_status(Lang::PtBr, TrayState::Paused, "Overwatch", 3725), "Pausado: Overwatch (1 h 02 min)");
     assert_eq!(tray_status(Lang::En, TrayState::Idle, "", 0), t(Lang::En, Key::TrayIdle));
 }
+
+/// Windows' own background services get a name people recognise; the file name stays for searching.
+#[test]
+fn windows_services_get_friendly_names() {
+    use wl_core::text::app_name;
+    assert_eq!(app_name(Lang::En, "TiWorker.exe"), "Windows Update (TiWorker.exe)");
+    assert_eq!(app_name(Lang::PtBr, "MsMpEng.exe"), "antivírus Microsoft Defender (MsMpEng.exe)");
+    assert_eq!(app_name(Lang::En, "python.exe"), "python.exe");
+    let e = Evidence::BackgroundProc { name: "TiWorker.exe".into(), cpu_pct: 0.0, disk_mb_s: 248.0, gpu_pct: 0.0 };
+    assert_eq!(evidence_text(Lang::PtBr, &e), "Windows Update (TiWorker.exe) estava lendo/gravando 248 MB/s no disco");
+}

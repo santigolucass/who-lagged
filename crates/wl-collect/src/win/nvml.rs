@@ -46,8 +46,9 @@ impl NvmlGpu {
             name: d.name().unwrap_or_else(|_| "NVIDIA GPU".into()),
             vram_total_mb: d.memory_info().map(|m| (m.total / 1_048_576) as u32).unwrap_or(0),
             driver_version: self.nvml.sys_driver_version().unwrap_or_default(),
-            pcie_gen: d.current_pcie_link_gen().ok().map(|v| v as u8),
-            pcie_width: d.current_pcie_link_width().ok().map(|v| v as u8),
+            // The most this card and slot can do: the current link drops to PCIe 1.0 when idle.
+            pcie_gen: d.max_pcie_link_gen().or_else(|_| d.current_pcie_link_gen()).ok().map(|v| v as u8),
+            pcie_width: d.max_pcie_link_width().or_else(|_| d.current_pcie_link_width()).ok().map(|v| v as u8),
         })
     }
 

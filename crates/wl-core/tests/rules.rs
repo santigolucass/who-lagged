@@ -94,6 +94,14 @@ fn ram_full() {
     assert_eq!(top(&score(&s)), (Culprit::RamFull, 0.5));
 }
 
+/// Lucas's PC (62 GB, ~40 GB free): Windows Update made Windows read pages from disk at up to
+/// 3600/s. With that much RAM free it's file reading, not memory running out.
+#[test]
+fn hard_faults_with_plenty_of_free_ram_are_not_ram_full() {
+    let s = b().sample_between(147.0, 151.0, |s| s.hard_faults_per_s = 3589.0).build();
+    assert!(!score(&s).iter().any(|c| c.culprit == Culprit::RamFull), "{:?}", score(&s));
+}
+
 #[test]
 fn disk_bottleneck_hdd_bonus() {
     let s = b().sample_between(147.0, 151.0, |s| s.disk_active_pct = 98.0).build();

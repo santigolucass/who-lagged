@@ -157,7 +157,7 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
                 }) {
                     let mut top: Vec<_> =
                         v.top.iter().filter(|u| u.mb >= 256 && !is_system_gpu_process(&u.name)).collect();
-                    top.sort_by(|a, b| b.mb.cmp(&a.mb));
+                    top.sort_by_key(|u| std::cmp::Reverse(u.mb));
                     e.extend(top.into_iter().take(2).map(|u| Evidence::VramHolder { name: u.name.clone(), mb: u.mb }));
                 }
                 push(Culprit::VramFull, if rising { 0.8 } else { 0.6 }, e);
@@ -188,9 +188,11 @@ pub fn score_event(ev: &Event, w: &TelemetryWindow, base: &Baseline, header: &Se
             e.push(Evidence::HardFaults { per_s: faults, baseline: base.hard_faults });
         }
         let pressure = low_ram || commit.is_some();
+        // Hard faults alone are not "RAM full": with plenty free they are files being read
+        // through memory (an updater, the game streaming), not Windows running out.
         let s = match (pressure, swapping) {
             (true, true) => 0.85,
-            (true, false) | (false, true) => 0.5,
+            (true, false) => 0.5,
             _ => 0.0,
         };
         push(Culprit::RamFull, s, e);

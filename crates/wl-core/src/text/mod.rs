@@ -74,7 +74,43 @@ pub fn culprit_text(lang: Lang, c: Culprit) -> CulpritText {
     }
 }
 
+/// Windows' own background services, by exe (lowercase), with what people know them as.
+const WINDOWS_SERVICES: &[(&str, &str, &str)] = &[
+    ("tiworker.exe", "Windows Update", "Windows Update"),
+    ("trustedinstaller.exe", "Windows Update", "Windows Update"),
+    ("mousocoreworker.exe", "Windows Update", "Windows Update"),
+    ("usoclient.exe", "Windows Update", "Windows Update"),
+    ("wuauclt.exe", "Windows Update", "Windows Update"),
+    ("msmpeng.exe", "Microsoft Defender antivirus", "antivírus Microsoft Defender"),
+    ("mpdefendercoreservice.exe", "Microsoft Defender antivirus", "antivírus Microsoft Defender"),
+    ("searchindexer.exe", "Windows Search indexing", "indexação da Pesquisa do Windows"),
+    ("searchprotocolhost.exe", "Windows Search indexing", "indexação da Pesquisa do Windows"),
+    ("compattelrunner.exe", "Windows compatibility telemetry", "telemetria de compatibilidade do Windows"),
+    ("msiexec.exe", "Windows Installer", "Instalador do Windows"),
+];
+
+/// A process as people know it: "Windows Update (TiWorker.exe)"; other apps keep their exe name.
+pub fn app_name(lang: Lang, exe: &str) -> String {
+    let lower = exe.to_ascii_lowercase();
+    match WINDOWS_SERVICES.iter().find(|s| s.0 == lower) {
+        Some((_, en, pt)) => format!("{} ({exe})", if lang == Lang::PtBr { pt } else { en }),
+        None => exe.to_string(),
+    }
+}
+
 pub fn evidence_text(lang: Lang, e: &Evidence) -> String {
+    let named;
+    let e = match e {
+        Evidence::BackgroundProc { name, cpu_pct, disk_mb_s, gpu_pct } => {
+            named = Evidence::BackgroundProc { name: app_name(lang, name), cpu_pct: *cpu_pct, disk_mb_s: *disk_mb_s, gpu_pct: *gpu_pct };
+            &named
+        }
+        Evidence::VramHolder { name, mb } => {
+            named = Evidence::VramHolder { name: app_name(lang, name), mb: *mb };
+            &named
+        }
+        _ => e,
+    };
     match lang {
         Lang::En => en::evidence(e),
         Lang::PtBr => pt_br::evidence(e),
@@ -82,6 +118,18 @@ pub fn evidence_text(lang: Lang, e: &Evidence) -> String {
 }
 
 pub fn finding_text(lang: Lang, f: &Finding) -> String {
+    let named;
+    let f = match f {
+        Finding::BackgroundGpu { name, avg_pct } => {
+            named = Finding::BackgroundGpu { name: app_name(lang, name), avg_pct: *avg_pct };
+            &named
+        }
+        Finding::BackgroundVram { name, avg_mb } => {
+            named = Finding::BackgroundVram { name: app_name(lang, name), avg_mb: *avg_mb };
+            &named
+        }
+        _ => f,
+    };
     match lang {
         Lang::En => en::finding(f),
         Lang::PtBr => pt_br::finding(f),
