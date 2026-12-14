@@ -37,7 +37,8 @@ Who Lagged? is built to run next to heavy games on modest PCs:
 
 ## Install
 
-1. Download `WhoLagged-<version>-win64.zip` from [Releases](../../releases).
+1. Download `WhoLagged-<version>-win64.zip` from the
+   [latest release](https://github.com/santigolucass/who-lagged/releases/latest) (under **Assets**).
 2. Unzip it to `C:\Program Files\WhoLagged`. The app runs with admin rights at every logon (Windows
    only lets admin programs read frame timing), so keep it in a folder only admins can change.
 3. Run `who-lagged.exe` and click **Yes** on the admin prompt. This prompt appears only once: after

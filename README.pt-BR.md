@@ -34,7 +34,8 @@ IA**, que copia o diagnóstico com um prompt pronto para colar no ChatGPT, Claud
 
 ## Instalar
 
-1. Baixe `WhoLagged-<versão>-win64.zip` em [Releases](../../releases).
+1. Baixe `WhoLagged-<versão>-win64.zip` na
+   [última versão](https://github.com/santigolucass/who-lagged/releases/latest) (em **Assets**).
 2. Descompacte em `C:\Program Files\WhoLagged`. O app roda como administrador a cada login (o Windows
    só deixa programas de administrador lerem o tempo dos quadros), então deixe ele numa pasta que só
    administradores podem alterar.
